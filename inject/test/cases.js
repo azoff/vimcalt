@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'view-switcher', 'notifications', 'auth-relay', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'view-switcher', 'menu-extras', 'notifications', 'auth-relay', 'demo', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -315,6 +315,15 @@
       T.ok(!G.inEdgeBand(5, 558, vh), 'below the band');
       T.ok(!G.inEdgeBand(5, 40, vh), 'top of the screen stays the system back gesture');
       T.ok(G.inEdgeBand(5, 60, 150), 'a short viewport is covered entirely');
+      const vw = 412;
+      T.ok(G.inRightEdgeBand(411, 457, vw, vh), 'right: last pixel at centre');
+      T.ok(G.inRightEdgeBand(388, 358, vw, vh), 'right: x = width - 24, top of the band');
+      T.ok(G.inRightEdgeBand(400, 557, vw, vh), 'right: bottom of the band');
+      T.ok(!G.inRightEdgeBand(387, 457, vw, vh), 'right: x = width - 25 is outside');
+      T.ok(!G.inRightEdgeBand(412, 457, vw, vh), 'right: x = width is off screen');
+      T.ok(!G.inRightEdgeBand(405, 357, vw, vh), 'right: above the band');
+      T.ok(!G.inRightEdgeBand(405, 558, vw, vh), 'right: below the band');
+      T.eq([G.edgeOf(5, 457, vw, vh), G.edgeOf(405, 457, vw, vh), G.edgeOf(200, 457, vw, vh), G.edgeOf(405, 40, vw, vh)], ['left', 'right', null, null], 'edgeOf');
     },
   });
 
@@ -359,32 +368,181 @@
   H.add('gestures: what a swipe does', {
     async run(T, VAU) {
       const A = VAU.gesture.action;
-      const s = (o) => Object.assign({ dir: 'right', edge: false, far: false, open: null, onGrid: false, onDrawer: false }, o);
+      const s = (o) => Object.assign({ dir: 'right', edge: null, open: null, onGrid: false }, o);
       T.eq(A(s({ dir: 'left', onGrid: true })), 'next', 'grid, left: next period');
       T.eq(A(s({ onGrid: true })), 'prev', 'grid, right: previous period');
       T.eq(A(s({ dir: 'left' })), null, 'off the grid: nothing');
-      T.eq(A(s({ edge: true, onGrid: true })), 'calendars', 'edge: calendar list first');
-      T.eq(A(s({ edge: true, far: true })), 'menu', 'long edge swipe: straight to the side menu');
-      T.eq(A(s({ edge: true, open: 'calendars' })), 'menu', 'edge again: side menu');
-      T.eq(A(s({ onDrawer: true, open: 'calendars' })), 'menu', 'right on the drawer: side menu');
-      T.eq(A(s({ onGrid: true, open: 'calendars' })), null, 'right on the scrim: nothing');
-      T.eq(A(s({ dir: 'left', open: 'calendars', onGrid: true })), 'close', 'left closes the calendar list');
+      T.eq(A(s({ edge: 'left', onGrid: true })), 'menu', 'left edge: the side menu in one swipe');
+      T.eq(A(s({ dir: 'left', edge: 'right', onGrid: true })), 'calendars', 'right edge: the calendar list');
+      T.eq(A(s({ dir: 'left', edge: 'left', onGrid: true })), 'next', 'left edge, swiping outwards: ordinary grid swipe');
+      T.eq(A(s({ edge: 'right', onGrid: true })), 'prev', 'right edge, swiping outwards: ordinary grid swipe');
+      T.eq(A(s({ open: 'calendars', onGrid: true })), 'close', 'right closes the calendar list');
+      T.eq(A(s({ dir: 'left', open: 'calendars', edge: 'right' })), null, 'nothing further than the calendar list');
       T.eq(A(s({ dir: 'left', open: 'menu' })), 'close', 'left closes the side menu');
-      T.eq(A(s({ edge: true, open: 'menu' })), null, 'nothing further than the side menu');
-      T.eq(A(s({ edge: true, open: 'other' })), 'back', 'edge with a panel open: Back');
+      T.eq(A(s({ edge: 'left', open: 'menu' })), null, 'nothing further than the side menu');
+      T.eq(A(s({ edge: 'left', open: 'other' })), 'back', 'left edge with a panel open: Back');
+      T.eq(A(s({ dir: 'left', edge: 'right', open: 'other' })), null, 'right edge under a panel: nothing');
       T.eq(A(s({ dir: 'left', onGrid: true, open: 'other' })), null, 'no navigation under a panel');
       T.eq(A(s({ dir: null })), null, 'no swipe');
     },
   });
 
-  /* ---------------------------------------------------------------- gestures + drawers (DOM) */
+  H.add('overscroll: rubber-band math', {
+    async run(T, VAU) {
+      const R = VAU.rubber;
+      T.eq(R.offset(0, 600), 0, 'no pull, no offset');
+      T.ok(R.offset(10, 600) > 0 && R.offset(10, 600) < 10, 'follows the finger with resistance');
+      T.ok(Math.abs(R.offset(1, 600) - R.DEFAULTS.resistance) < 0.01, 'initial slope = resistance');
+      T.eq(R.offset(-80, 600), -R.offset(80, 600), 'symmetric for the bottom end');
+      let prev = 0;
+      let mono = true;
+      for (let x = 10; x <= 3000; x += 10) {
+        const y = R.offset(x, 600);
+        if (!(y > prev)) mono = false;
+        prev = y;
+      }
+      T.ok(mono, 'monotonic');
+      T.ok(R.offset(1e6, 600) <= R.DEFAULTS.maxPx, 'bounded by maxPx');
+      T.ok(R.offset(1e6, 200) <= 200 * R.DEFAULTS.maxFrac, 'bounded by a share of a small scroller');
+      T.eq(R.offset(NaN, 600), 0, 'junk in, 0 out');
+      T.eq(R.ends(0, 1000, 400), { top: true, bottom: false }, 'at the top');
+      T.eq(R.ends(600, 1000, 400), { top: false, bottom: true }, 'at the bottom');
+      T.eq(R.ends(599.5, 1000, 400), { top: false, bottom: true }, 'fractional scroll offsets count as the bottom');
+      T.eq(R.ends(300, 1000, 400), { top: false, bottom: false }, 'in the middle');
+      const top = { top: true, bottom: false };
+      const mid = { top: false, bottom: false };
+      const bottom = { top: false, bottom: true };
+      T.eq(R.advance(0, 12, top), 12, 'pulling down at the top starts a pull');
+      T.eq(R.advance(0, -12, top), 0, 'pushing up at the top is normal scrolling');
+      T.eq(R.advance(0, 12, mid), 0, 'no pull in the middle');
+      T.eq(R.advance(0, -9, bottom), -9, 'pushing up at the bottom starts a pull');
+      T.eq(R.advance(30, -10, mid), 20, 'moving back shrinks the pull');
+      T.eq(R.advance(30, -50, mid), 0, 'and never flips its sign');
+      T.eq(R.advance(-30, 50, bottom), 0, 'same at the bottom');
+    },
+  });
+
+  H.add('overscroll: a pull past the end moves the scroller, release springs back, nothing is cancelled', {
+    async run(T, VAU) {
+      H.buildHome();
+      const sc = document.querySelector('.rbc-time-content');
+      sc.style.overflowY = 'auto';
+      const tall = document.createElement('div');
+      tall.style.height = '2000px';
+      sc.appendChild(tall);
+      const pt = (x, y) => ({ identifier: 1, target: tall, clientX: x, clientY: y });
+      const fire = (type, x, y, t, ended) => {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'touches', { value: ended ? [] : [pt(x, y)] });
+        Object.defineProperty(ev, 'changedTouches', { value: [pt(x, y)] });
+        Object.defineProperty(ev, 'timeStamp', { value: t });
+        tall.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      };
+      let cancelled = fire('touchstart', 200, 300, 0);
+      for (let i = 1; i <= 6; i++) cancelled = fire('touchmove', 200, 300 + i * 20, i * 16) || cancelled;
+      await T.sleep(80);
+      const moved = parseFloat((sc.style.translate || '0 0').split(' ')[1]);
+      T.ok(moved > 0 && moved < 120, 'pulled down at the top: the scroller follows with resistance');
+      T.eq(sc.style.overscrollBehaviorY, 'none', 'the browser effect is switched off for that scroller');
+      cancelled = fire('touchend', 200, 420, 120, true) || cancelled;
+      T.eq(sc.style.translate, '', 'released: back to rest');
+      T.ok(sc.classList.contains('vau-os-settle'), 'with the spring transition');
+      T.ok(!cancelled, 'no touch event is cancelled');
+      fire('touchstart', 200, 300, 1000);
+      for (let i = 1; i <= 6; i++) fire('touchmove', 200 + i * 20, 300, 1000 + i * 16);
+      await T.sleep(80);
+      T.eq(sc.style.translate, '', 'a sideways swipe never moves it');
+      fire('touchend', 320, 300, 1200, true);
+      fire('touchstart', 200, 300, 2000);
+      for (let i = 1; i <= 6; i++) fire('touchmove', 200, 300 - i * 20, 2000 + i * 16);
+      await T.sleep(80);
+      T.eq(sc.style.translate, '', 'scrolling into the content is left to the browser');
+      fire('touchend', 200, 180, 2200, true);
+    },
+  });
+
+  H.add('demo: text replacement is deterministic and hides what it does not know', {
+    async run(T, VAU) {
+      const D = VAU.demoText;
+      T.eq(D.replace('title', 'Example Event'), D.replace('title', '  example event '.trim()), 'same title, same placeholder (case-insensitive)');
+      T.ok(D.TITLES.includes(D.replace('title', 'Example Event')), 'titles come from the fixed list');
+      T.ok(D.CALENDARS.includes(D.replace('calendar', 'Some Calendar')), 'calendar names too');
+      T.eq(D.replace('calendar', 'user@example.org'), 'you@example.com', 'an account heading becomes the example address');
+      T.eq([D.replace('self', 'Some Body'), D.replace('self', 'user@example.org')], ['You', 'you@example.com'], 'own name / address');
+      T.eq(D.replace('title', '10:30 – 11:00 AM'), '10:30 – 11:00 AM', 'times are left alone');
+      T.ok(D.isTimeish('Tue, Mar 3 · 9:00 – 9:30am PST') && D.isTimeish('') && !D.isTimeish('Lunch with somebody'), 'date/time detection');
+      T.eq(D.scrub('mail user@example.org or see https://meet.example.org/abc-def'), 'mail you@example.com or see https://example.com', 'addresses and links');
+      T.eq(VAU.api.demo.on, false, 'off by default');
+    },
+  });
+
+  H.add('demo: on-screen text is anonymised as it renders', {
+    config: { demo: true },
+    async run(T, VAU) {
+      H.buildHome();
+      const grid = document.querySelector('.rbc-time-content');
+      grid.innerHTML = '<div class="rbc-event" title="Example Event"><div class="rbc-event-content">Example Event</div><div class="rbc-event-label">9:00 – 9:30</div></div>';
+      const list = document.createElement('div');
+      list.className = 'calendar-list-container';
+      list.innerHTML = '<div class="truncate">Some Calendar</div>';
+      document.querySelector('.render-agenda-content').append(list);
+      const pop = document.createElement('div');
+      pop.id = 'POP_UP_CONTAINER_ID';
+      pop.innerHTML = '<p class="who">Somebody Unknown</p><p class="mail">user@example.org</p><p class="when">9:00 – 9:30am</p>';
+      document.body.appendChild(pop);
+      await T.sleep(30);
+      T.ok(document.documentElement.classList.contains('vau-demo'), 'html.vau-demo');
+      const title = grid.querySelector('.rbc-event-content').textContent;
+      T.ok(title !== 'Example Event' && VAU.demoText.TITLES.includes(title), 'event title replaced');
+      T.eq(grid.querySelector('.rbc-event-label').textContent, '9:00 – 9:30', 'its time is kept');
+      T.ok(!grid.querySelector('[title]'), 'tooltip removed');
+      T.ok(VAU.demoText.CALENDARS.includes(list.textContent), 'calendar name replaced');
+      T.ok(pop.querySelector('.who').classList.contains('vau-demo-blur'), 'unknown text in an event pop-up is blurred');
+      T.eq(pop.querySelector('.mail').textContent, 'you@example.com', 'address replaced');
+      T.ok(!pop.querySelector('.when').classList.contains('vau-demo-blur'), 'times stay readable');
+      grid.querySelector('.rbc-event-content').firstChild.nodeValue = 'Another Example';
+      await T.sleep(30);
+      T.ok(VAU.demoText.TITLES.includes(grid.querySelector('.rbc-event-content').textContent), 'later text changes are caught');
+      T.ok(!/Example Event|Another Example|Some Calendar|user@example\.org/.test(document.body.textContent), 'no original text left');
+    },
+  });
+
+  H.add('menu-extras: Settings and the version line in the side menu', {
+    boot: { shellVersion: '1.2.3' },
+    async run(T, VAU) {
+      H.buildHome();
+      const menu = document.querySelector('#side-menu-bar-container');
+      menu.innerHTML = '<div class="menu-bar"><div class="menu-bar-wrapper"><div class="side-menu-tool-bar-section-wrapper"></div></div></div>';
+      await T.until(() => document.getElementById('vau-menu-extras'));
+      const M = VAU.api['menu-extras'];
+      T.eq(document.querySelector('.menu-bar-wrapper').lastElementChild.id, 'vau-menu-extras', 'last section of the menu');
+      T.eq(document.querySelector('#vau-menu-version').textContent, 'Vimcalt v1.2.3/' + VAU.version, 'shell/bundle version');
+      T.eq([M.versionLabel('', 4), M.versionLabel(undefined, 4), M.versionLabel('v2.0', 5)], ['Vimcalt v4', 'Vimcalt v4', 'Vimcalt v2.0/5'], 'label without a shell version');
+      document.querySelector('#vau-menu-version').click();
+      T.eq(H.postsOf('open.external').map((m) => m.url), ['https://github.com/azoff/vimcalt'], 'version line opens the project page externally');
+      let keys = 0;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === ',' && e.ctrlKey && e.which === 188) {
+          keys++;
+          const m = document.createElement('div');
+          m.id = 'settings_modal-id';
+          document.body.appendChild(m);
+        }
+      });
+      document.querySelector('#vau-menu-settings').click();
+      await T.until(() => keys > 0);
+      T.eq(keys, 1, 'Settings sends Vimcal\'s Ctrl+, hotkey');
+      T.eq(await M.openSettings(), 'open', 'and reports an open settings modal');
+    },
+  });
 
   H.add('gestures: grid swipes drive the toolbar arrows, scrolls and long-presses do not', {
     async run(T, VAU) {
       H.buildHome();
       const grid = document.querySelector('.rbc-time-content');
       const cy = Math.round(innerHeight / 2);
-      const off = cy + 150; // outside the edge band
+      const off = cy + 150; // outside the edge bands
       T.ok(!H.swipe(grid, 300, off, 120, off + 6, 120), 'no event is cancelled (scrolling stays native)');
       T.eq(H.nav, ['next'], 'swipe left: next');
       H.swipe(grid, 120, off, 300, off - 5, 120);
@@ -405,38 +563,40 @@
     },
   });
 
-  H.add('gestures + drawers: edge swipe opens the calendar list, then the side menu; Back and swipe close', {
+  H.add('gestures + drawers: left edge opens the side menu, right edge the calendar list; Back and swipes close', {
     async run(T, VAU) {
       H.buildHome();
       const D = VAU.api.drawers;
       const grid = document.querySelector('.rbc-time-content');
       const panel = document.querySelector('.side-panel-container');
       const cy = Math.round(innerHeight / 2);
-      const edge = () => H.swipe(grid, 5, cy, 150, cy + 4, 120);
-      edge();
-      T.eq(D.state(), 'calendars', 'first edge swipe: calendar list');
-      T.eq(getComputedStyle(panel).display, 'block', 'L11 panel shown');
-      T.eq(getComputedStyle(panel).position, 'fixed', 'as an overlay');
-      T.ok(panel.getBoundingClientRect().width <= innerWidth, 'fits the screen');
-      T.eq(getComputedStyle(panel.querySelector('.render-agenda-content')).overflowY, 'auto', 'its list scrolls');
-      T.eq(H.nav, [], 'no navigation');
-      edge();
-      T.eq(D.state(), 'menu', 'second edge swipe: side menu');
-      T.eq(getComputedStyle(panel).display, 'none', 'calendar list hidden again');
+      const w = innerWidth;
+      H.swipe(grid, 5, cy, 150, cy + 4, 120);
+      T.eq(D.state(), 'menu', 'one swipe from the left edge: side menu');
+      T.eq(getComputedStyle(panel).display, 'none', 'calendar list stays hidden');
+      H.swipe(grid, 100, cy, 250, cy, 120);
+      T.eq(D.state(), 'menu', 'swiping right does not close the side menu');
       H.swipe(grid, 250, cy, 100, cy, 120);
       T.eq(D.state(), null, 'swipe left closes the side menu');
-      H.swipe(grid, 5, cy, innerWidth * 0.7, cy, 200);
-      T.eq(D.state(), 'menu', 'one long edge swipe goes straight to the side menu');
-      H.nativeSend({ t: 'back', id: 1 });
-      T.eq(D.state(), null, 'Back closes the side menu');
-      edge();
+      H.swipe(grid, w - 5, cy, w - 150, cy + 4, 120);
+      T.eq(D.state(), 'calendars', 'swipe from the right edge: calendar list');
+      T.eq(getComputedStyle(panel).display, 'block', 'L11 panel shown');
+      T.eq(getComputedStyle(panel).position, 'fixed', 'as an overlay');
+      T.ok(Math.abs(panel.getBoundingClientRect().right - w) <= 1 || getComputedStyle(panel).right === '0px', 'on the right');
+      T.ok(panel.getBoundingClientRect().width <= w, 'fits the screen');
+      T.eq(getComputedStyle(panel.querySelector('.render-agenda-content')).overflowY, 'auto', 'its list scrolls');
       H.swipe(grid, 250, cy, 100, cy, 120);
-      T.eq(D.state(), null, 'swipe left closes the calendar list');
-      edge();
+      T.eq(D.state(), 'calendars', 'swiping left does not close the calendar list');
+      H.swipe(grid, 100, cy, 250, cy, 120);
+      T.eq(D.state(), null, 'swipe right closes the calendar list');
+      H.swipe(grid, w - 5, cy, w - 150, cy, 120);
+      H.nativeSend({ t: 'back', id: 1 });
+      T.eq(D.state(), null, 'Back closes the calendar list');
+      H.swipe(grid, 5, cy, 150, cy, 120);
       H.nativeSend({ t: 'back', id: 2 });
       H.nativeSend({ t: 'back', id: 3 });
-      T.eq(H.postsOf('back.result').map((r) => r.handled), [true, true, false], 'Back closes the calendar list, then is unhandled');
-      T.eq(H.nav, [], 'still no navigation');
+      T.eq(H.postsOf('back.result').map((r) => r.handled), [true, true, false], 'Back closes the side menu, then is unhandled');
+      T.eq(H.nav, [], 'no navigation at any point');
     },
   });
 
@@ -447,6 +607,7 @@
       await T.until(() => document.getElementById('vau-cal-button'));
       const button = document.getElementById('vau-cal-button');
       T.ok(button && button.parentNode.matches('.weekly-calendar-toolbar-navigation'), 'button in the toolbar');
+      T.eq(button.nextElementSibling && button.nextElementSibling.id, 'view-accounts-button', 'next to the avatar, on the drawer\'s side');
       T.eq(button.getAttribute('aria-label'), 'Calendars', 'labelled');
       button.click();
       T.eq([D.state(), button.getAttribute('aria-expanded')], ['calendars', 'true'], 'button opens the calendar list');
@@ -463,7 +624,8 @@
       D.openCalendars();
       T.eq(D.state(), 'calendars', 'opening the calendar list closes the side menu');
       document.querySelector('.side-panel-container').remove();
-      T.eq(D.advance(), 'menu', 'without the panel, advancing goes to the side menu');
+      D.closeCalendars();
+      T.eq(D.openCalendars(), false, 'without the panel there is nothing to open');
     },
   });
 

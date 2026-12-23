@@ -9,8 +9,19 @@ VAU.define('boot-cover', function () {
   // Only the calendar home settles like this; login, onboarding etc. show at once.
   if (!/^\/(home|mobile-download|login|)$/.test(location.pathname)) return;
 
-  const root = document.documentElement;
-  root.classList.add(ROOT_CLASS);
+  // At document start the <html> element may not exist yet.
+  function withRoot(cb) {
+    if (document.documentElement) return cb(document.documentElement);
+    const mo = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      mo.disconnect();
+      cb(document.documentElement);
+    });
+    mo.observe(document, { childList: true });
+  }
+  withRoot((root) => {
+    if (!done) root.classList.add(ROOT_CLASS);
+  });
   VAU.addStyle(
     `html.${ROOT_CLASS} body{opacity:0!important}` +
       `html.vau-reveal body{transition:opacity ${FADE_MS}ms ease-out}`,
@@ -26,9 +37,11 @@ VAU.define('boot-cover', function () {
     done = true;
     clearTimeout(quiet);
     if (observer) observer.disconnect();
-    root.classList.add('vau-reveal');
-    root.classList.remove(ROOT_CLASS);
-    setTimeout(() => root.classList.remove('vau-reveal'), FADE_MS + 50);
+    withRoot((root) => {
+      root.classList.add('vau-reveal');
+      root.classList.remove(ROOT_CLASS);
+      setTimeout(() => root.classList.remove('vau-reveal'), FADE_MS + 50);
+    });
     VAU.log('info', 'boot-cover: revealed', why);
   }
 

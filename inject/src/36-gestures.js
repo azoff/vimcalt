@@ -2,12 +2,14 @@
  *
  *   on the calendar grid   swipe left / right = next / previous period, through Vimcal's own
  *                          toolbar arrows (whatever view is showing)
- *   from the left edge     swipe right = open the calendar list; again (or one long swipe) =
- *                          the side menu; with a panel or modal open it acts as Back
- *   with a drawer open     swipe left closes it; swipe right on the calendar list = side menu
+ *   from the left edge     swipe right = Vimcal's side menu; with a panel or modal open: Back
+ *   from the right edge    swipe left = the calendar list
+ *   with a drawer open     a swipe towards its own edge closes it (left for the side menu, right
+ *                          for the calendar list)
  *
- * The edge band must equal the strip the shell excludes from Android's back gesture (SPEC §3.1,
- * EdgeSwipeZone.kt): x < 24 and |y - innerHeight/2| < 100, in CSS px.
+ * The edge bands must equal the strips the shell excludes from Android's back gesture (SPEC §3.1,
+ * EdgeSwipeZone.kt): x < 24 (left) or x >= innerWidth - 24 (right), and |y - innerHeight/2| < 100,
+ * in CSS px.
  *
  * All listeners are passive and never cancel anything: vertical scrolling stays with the browser
  * (touch-action: pan-y, layout.css L12), and a touch that rests before it moves is left to
@@ -16,7 +18,7 @@
  * VAU.gesture holds the pure decision functions (tested in inject/test/cases.js). */
 VAU.gesture = (function () {
   const DEFAULTS = {
-    edgeWidth: 24, // px from the left edge
+    edgeWidth: 24, // px from the left / right edge
     edgeBandHalf: 100, // px above/below the vertical centre
     slop: 10, // px of travel before a direction is locked
     lockRatio: 1.5, // |dx| must be at least this many times |dy| to count as horizontal
@@ -24,13 +26,24 @@ VAU.gesture = (function () {
     minDist: 56, // px for a swipe at any speed
     flickDist: 28, // px for a fast swipe ...
     flickVel: 0.5, // ... of at least this many px/ms
-    farFrac: 0.55, // an edge swipe across this share of the width goes straight to the side menu
   };
 
   /** True if a touch starting at (x, y) is inside the left-edge band. */
   function inEdgeBand(x, y, viewportHeight, cfg) {
     const c = cfg || DEFAULTS;
     return x >= 0 && x < c.edgeWidth && Math.abs(y - viewportHeight / 2) < c.edgeBandHalf;
+  }
+
+  /** True if a touch starting at (x, y) is inside the right-edge band (mirror of the left one). */
+  function inRightEdgeBand(x, y, viewportWidth, viewportHeight, cfg) {
+    const c = cfg || DEFAULTS;
+    return x < viewportWidth && x >= viewportWidth - c.edgeWidth && Math.abs(y - viewportHeight / 2) < c.edgeBandHalf;
+  }
+
+  /** Which edge band a touch starts in: "left" | "right" | null. */
+  function edgeOf(x, y, viewportWidth, viewportHeight, cfg) {
+    if (inEdgeBand(x, y, viewportHeight, cfg)) return 'left';
+    return inRightEdgeBand(x, y, viewportWidth, viewportHeight, cfg) ? 'right' : null;
   }
 
   /**
@@ -58,20 +71,19 @@ VAU.gesture = (function () {
   }
 
   /**
-   * What a finished swipe does. s = {dir, edge, far, open, onGrid, onDrawer}:
+   * What a finished swipe does. s = {dir, edge, open, onGrid}:
+   * edge = null | "left" | "right" (the band the touch started in),
    * open = null | "calendars" | "menu" | "other" (a panel, pop-up, modal or sheet).
    * Returns "next" | "prev" | "calendars" | "menu" | "close" | "back" | null.
    */
   function action(s) {
     if (!s || !s.dir) return null;
     const right = s.dir === 'right';
-    if (s.open === 'menu') return right ? null : 'close';
-    if (s.open === 'calendars') {
-      if (!right) return 'close';
-      return s.edge || s.onDrawer ? 'menu' : null;
-    }
-    if (s.open === 'other') return right && s.edge ? 'back' : null;
-    if (right && s.edge) return s.far ? 'menu' : 'calendars';
+    if (s.open === 'menu') return right ? null : 'close'; // the side menu leaves to the left
+    if (s.open === 'calendars') return right ? 'close' : null; // the calendar list leaves to the right
+    if (s.open === 'other') return right && s.edge === 'left' ? 'back' : null;
+    if (right && s.edge === 'left') return 'menu';
+    if (!right && s.edge === 'right') return 'calendars';
     if (s.onGrid) return right ? 'prev' : 'next';
     return null;
   }
@@ -113,7 +125,7 @@ VAU.gesture = (function () {
     };
   }
 
-  return { DEFAULTS, inEdgeBand, lock, swipe, action, tracker };
+  return { DEFAULTS, inEdgeBand, inRightEdgeBand, edgeOf, lock, swipe, action, tracker };
 })();
 
 VAU.define('gestures', function () {
@@ -121,7 +133,6 @@ VAU.define('gestures', function () {
   const cfg = Object.assign({}, G.DEFAULTS, VAU.config.gestures || {});
   const GRID = '#layout.app-wrapper-mobile .rbc-time-view, #layout.app-wrapper-mobile .rbc-month-view';
   const NAV_BUTTONS = '#layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper > button';
-  const DRAWER = '.calendar-home-view > .side-panel-container';
   const stats = { swipes: 0, last: null };
   const track = G.tracker(cfg);
   let ctx = null;
@@ -166,7 +177,7 @@ VAU.define('gestures', function () {
       case 'prev':
         return navigate(-1);
       case 'calendars':
-        return !!drawers && !!drawers.advance();
+        return !!drawers && drawers.openCalendars();
       case 'menu':
         return !!drawers && drawers.openMenu();
       case 'close':
@@ -190,13 +201,13 @@ VAU.define('gestures', function () {
       return;
     }
     const target = e.target instanceof Element ? e.target : null;
-    const edge = G.inEdgeBand(p.clientX, p.clientY, window.innerHeight, cfg);
+    const edge = G.edgeOf(p.clientX, p.clientY, window.innerWidth, window.innerHeight, cfg);
     if (!edge && (!target || reserved(target))) {
       track.cancel();
       ctx = null;
       return;
     }
-    ctx = { edge, onGrid: !!(target && target.closest(GRID)), onDrawer: !!(target && target.closest(DRAWER)) };
+    ctx = { edge, onGrid: !!(target && target.closest(GRID)) };
     track.start(p.clientX, p.clientY, e.timeStamp);
   }
 
@@ -217,10 +228,8 @@ VAU.define('gestures', function () {
     const what = G.action({
       dir: r.dir,
       edge: ctx.edge,
-      far: r.dx >= window.innerWidth * cfg.farFrac,
       open: openState(),
       onGrid: ctx.onGrid,
-      onDrawer: ctx.onDrawer,
     });
     if (!what) return;
     stats.swipes++;

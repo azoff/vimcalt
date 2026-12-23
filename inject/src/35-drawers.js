@@ -1,10 +1,13 @@
-/* 35-drawers: the two left-hand menus on a phone. [fragile]
+/* 35-drawers: the two side menus on a phone: Vimcal's side menu on the left, the calendar list
+ * on the right. [fragile]
  *
  *   calendars  Vimcal's calendar-list panel (mini month, agenda, calendar list). It is always
  *              rendered but hidden by layout.css L1; html.vau-cal-open shows it as an overlay
- *              drawer (L11). Opened by the toolbar button added here or an edge swipe.
+ *              drawer on the right (L11). Opened by the toolbar button added here or a
+ *              swipe in from the right edge.
  *   menu       Vimcal's own side menu (#side-menu-bar-container), opened by "clicking" its
- *              hamburger and closed with Escape, so Vimcal's state stays in charge.
+ *              hamburger (or a swipe in from the left edge) and closed with Escape, so
+ *              Vimcal's state stays in charge.
  * Only one is open at a time. */
 VAU.define('drawers', function () {
   const PANEL = '#layout.app-wrapper-mobile .calendar-home-view > .side-panel-container';
@@ -83,14 +86,6 @@ VAU.define('drawers', function () {
     return !!s;
   }
 
-  /** One step "further in": nothing -> calendars -> menu (straight to the menu without a panel). */
-  function advance() {
-    const s = state();
-    if (s === 'menu') return 'menu';
-    if (s === null && openCalendars()) return 'calendars';
-    return openMenu() ? 'menu' : null;
-  }
-
   /* While the drawer is open the calendar behind it must not react: a tap there only closes
    * the drawer. Window capture runs before React's and react-big-calendar's own listeners. */
   function outside(target) {
@@ -156,7 +151,11 @@ VAU.define('drawers', function () {
     if (calendarsOpen()) closeCalendars();
     else openCalendars();
   });
-  VAU.keepIn(button, HOST, (host, el) => host.insertBefore(el, host.firstChild));
+  // Last but one, next to the avatar: the drawer it opens comes in from that side.
+  VAU.keepIn(button, HOST, (host, el) => {
+    const avatar = host.querySelector(':scope > #view-accounts-button');
+    host.insertBefore(el, avatar || null);
+  });
 
   return {
     state,
@@ -165,7 +164,6 @@ VAU.define('drawers', function () {
     openMenu,
     closeMenu,
     close,
-    advance,
     get calendarsOpen() {
       return calendarsOpen();
     },

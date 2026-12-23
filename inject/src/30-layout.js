@@ -14,6 +14,7 @@ VAU.define('layout', function () {
   const SIDE_MENU = '#side-menu-bar-container.side-menu-bar-on-calendar-home-view';
   const CLOSABLE = [
     ['.ReactModal__Overlay', true],
+    ['.command-center-wrapper', true],
     ['#POP_UP_CONTAINER_ID', true],
     ['.search-wrapper.search-view-panel', true],
     ['#event-panel-wrapper.event-panel-on', true],

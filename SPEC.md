@@ -261,6 +261,7 @@ Bridge message types (shell API 1):
 | `notify.permission` | `{state}` |
 | `back` | `{}` → JS answers `back.result {handled: bool}` |
 | `view.set` | `{view}` (from the native overflow menu, optional) |
+| `demo.set` | `{on}` demo mode for screenshots (§5.4g; optional, not sent by shell API 1) |
 
 Navigation policy (`shouldOverrideUrlLoading`, main frame):
 
@@ -275,21 +276,22 @@ Navigation policy (`shouldOverrideUrlLoading`, main frame):
 Back button: send `back` to JS; if not handled (no panel/modal to close), `moveTaskToBack(true)`.
 Do not walk WebView history (the SPA's history contains login/redirect entries).
 
-Left-edge swipe band: the bundle opens menus with a swipe in from the left edge, which is also
-where Android's back gesture starts. The shell takes one strip of the left edge away from the
-system with `View.setSystemGestureExclusionRects` on the WebView (`web/EdgeSwipeZone.kt`,
-re-applied whenever the WebView changes size). Android honours at most 200 dp of excluded
-height per edge, so the band is:
+Edge swipe bands: the bundle opens the side menu with a swipe in from the left edge and the
+calendar list with a swipe in from the right edge, which is also where Android's back gesture
+starts. The shell takes one strip of each edge away from the system with
+`View.setSystemGestureExclusionRects` on the WebView (`web/EdgeSwipeZone.kt`, re-applied whenever
+the WebView changes size). Android honours at most 200 dp of excluded height per edge, so each
+band is:
 
 | Constant (`EdgeSwipeZone`) | Value | Meaning |
 |---|---|---|
-| `LEFT_EDGE_WIDTH_DP` | 24 | from the WebView's left edge (CSS px = dp in the WebView) |
-| `LEFT_EDGE_HEIGHT_DP` | 200 | the system maximum |
+| edge width | 24 dp | from the WebView's left edge, and mirrored from its right edge (CSS px = dp in the WebView) |
+| edge height | 200 dp | the system maximum |
 | position | vertically centred in the WebView | top = (WebView height − 200 dp) / 2; full height if the WebView is shorter |
 
-The JS swipe detector must start only inside the same band (in CSS px:
-`x < 24`, `|y − innerHeight/2| < 100`); outside it the left edge stays the system back gesture.
-If either side changes the band, change both and this table.
+The JS swipe detector must start only inside the same bands (in CSS px: `x < 24` or
+`x >= innerWidth − 24`, and `|y − innerHeight/2| < 100`); outside them the edges stay the system
+back gesture. If either side changes a band, change both and this table.
 
 Native UI beyond the WebView: an overflow entry point (long-press on the system back gesture
 is not available; use a small "⋮" item injected into Vimcal's side menu by the bundle, which
@@ -477,10 +479,12 @@ Structural map the rules rely on (mobile mode, `/home`):
       #event-panel-wrapper(.event-panel-on)  full-width event/details panel
 ```
 
-Later rules (see `inject/src/layout.css` for all of them): L6 toolbar fit, L7 event pop-up,
+Later rules (see `inject/src/layout.css` for all of them): L6 toolbar fit with a 12 px inset
+(plus safe area) on both sides, L7 event pop-up,
 L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:hover` (side
 menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
-drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b).
+drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b),
+**L13–L16** full-screen modals (§5.4f), **L17** overscroll spring (§5.4c).
 
 Notes for the implementer:
 
@@ -511,37 +515,37 @@ Applying a choice, in order of preference:
 
 Swipe navigation is in §5.4b.
 
-### 5.4a `drawers` — the two left-hand menus [fragile]
+### 5.4a `drawers` — side menu (left) and calendar list (right) [fragile]
 
-- **Calendar list**: Vimcal's `.calendar-home-view > .side-panel-container` (mini month,
-  agenda, calendar list). It is always rendered; L1 hides it. While `html.vau-cal-open` is
-  set, L11 shows it as a fixed overlay drawer (256 px wide, full height, own scrolling, a
-  box-shadow scrim). Opened by the toolbar button `#vau-cal-button` (in
-  `.weekly-calendar-toolbar-navigation`) or an edge swipe. While it is open, taps on the
-  calendar behind it are stopped in a window capture listener and only close the drawer. It
-  also closes on a mini-month date tap, when a tap inside it opens a panel/pop-up, and on
-  leaving `/home`.
-- **Side menu**: Vimcal's own `#side-menu-bar-container`. Opened by dispatching a click on the
-  hamburger's inner node (the handler is on `.side-bar-menu-icon-weekly-toolbar > div`, not on
-  the wrapper), closed with Escape. L10 makes it scroll: Vimcal only sets `overflow-y: auto`
-  on `.menu-bar:hover`, which never happens on touch.
-- Only one is open at a time. Back closes: panels/modals first, then the calendar list, then
-  the side menu.
+- **Side menu** (left): Vimcal's own `#side-menu-bar-container`. Opened by the hamburger or one
+  swipe in from the left edge (a dispatched click on the hamburger's inner node; the handler is
+  on `.side-bar-menu-icon-weekly-toolbar > div`), closed with Escape. L10 makes it scroll.
+- **Calendar list** (right): Vimcal's `.calendar-home-view > .side-panel-container` (mini month,
+  agenda, calendar list). It is always rendered; L1 hides it. While `html.vau-cal-open` is set,
+  L11 shows it as a fixed overlay drawer on the right (256 px wide, full height, own scrolling,
+  a box-shadow scrim, slides in from the right). Opened by the toolbar button `#vau-cal-button`
+  (in `.weekly-calendar-toolbar-navigation`, just before the avatar) or a swipe in from the
+  right edge. While it is open, taps on the calendar behind it are stopped in a window capture
+  listener and only close the drawer. It also closes on a mini-month date tap, when a tap
+  inside it opens a panel/pop-up, and on leaving `/home`.
+- Only one is open at a time. Back closes: panels/modals/command menu first, then the calendar
+  list, then the side menu.
 
 ### 5.4b `gestures` — swipes [fragile]
 
 | Where | Swipe | Result |
 |---|---|---|
 | calendar grid (`.rbc-time-view`, `.rbc-month-view`), nothing open | left / right | next / previous period: a click on Vimcal's toolbar arrows (`.main-calendar-tool-bar-navigation-wrapper > button`, [0] = previous, [1] = next), so it follows whatever view is showing |
-| left-edge band, nothing open | right | calendar list; ≥ 55 % of the width in one go: side menu |
-| left-edge band, calendar list open (or anywhere on the drawer) | right | side menu |
-| anywhere, a drawer open | left | close it |
+| left-edge band, nothing open | right | side menu |
+| right-edge band, nothing open | left | calendar list |
+| anywhere, side menu open | left | close it |
+| anywhere, calendar list open | right | close it |
 | left-edge band, a panel/pop-up/modal/sheet open | right | Back |
 
-The left-edge band is the strip the shell excludes from Android's back gesture (§3.1): a touch
-starts an edge swipe only if `x < 24` and `|y − innerHeight/2| < 100` (CSS px). Left-edge
-touches outside the band that reach the page (3-button navigation, desktop) are ordinary
-grid swipes.
+The edge bands are the strips the shell excludes from Android's back gesture (§3.1): a touch
+starts an edge swipe only if `x < 24` (left) or `x >= innerWidth − 24` (right), and
+`|y − innerHeight/2| < 100` (CSS px). Edge touches outside the bands that reach the page
+(3-button navigation, desktop) are ordinary grid swipes.
 
 Recognition (pure functions in `VAU.gesture`, constants in `VAU.gesture.DEFAULTS`,
 overridable through `vau:config.gestures`): one finger only; the direction is locked once,
@@ -551,6 +555,81 @@ create/drag/resize); at lift-off a horizontal touch counts if `|dx| ≥ 56 px`, 
 `≥ 28 px` at `≥ 0.5 px/ms`, and still `|dx| ≥ 1.5·|dy|`. Touches starting in a text field or
 in a sideways-scrolling element are ignored. All listeners are passive and nothing is ever
 cancelled; L12 (`touch-action: pan-y` on the grid) leaves vertical panning to the browser.
+
+### 5.4c `overscroll` — elastic ends for inner scrollers
+
+Android's stretch overscroll is drawn for the WebView's root scroller. Vimcal's page never
+scrolls at the root (every list is its own `overflow` container, and L3 turns the page frame's
+overscroll off), so nothing stretches on the phone; CSS (`overscroll-behavior`) can only
+switch effects off or stop chaining, not add one to an inner scroller. [inferred from Chromium
+behaviour and the owner's report; not measurable on desktop]
+
+So `37-overscroll` adds a rubber band in JS: on a vertically locked one-finger touch (same
+lock rule as §5.4b, so sideways swipes and long-press drags never take part) it picks the
+innermost scroller under the finger that can still scroll in the pull direction (else the
+innermost); while the finger pulls past that scroller's top or bottom, the scroller is moved
+with the independent CSS `translate` property (does not clobber `transform`), one style write
+per frame (rAF with a timer fallback), and released with a CSS transition (L17, 320 ms). The
+scroller gets `overscroll-behavior-y: none` so no native effect doubles it. Pure math in
+`VAU.rubber`: `offset(over, height)` = `(1 − 1/(over·0.55/d + 1))·d`, `d = min(height/2, 220)`;
+`ends()`; `advance()`. Passive listeners only. Not covered: a fling that runs into the end
+(no finger down, so no bounce).
+
+### 5.4d `single-day` — one column in day view [fragile]
+
+Vimcal's calendar component draws the 1-day view as a "split view" (react-big-calendar
+`resources`, one column per account/calendar owner) whenever more than one owner has something
+to show: `isInSplitView()` is `month ? false : appSettings.isSplitView ? true : isDayView`, and
+`shouldDisplayResources()` is that plus `resourceMap.length > 1`. There is no setting behind the
+day-view case, so local-settings cannot override it. `38-single-day` finds the mounted component
+through the React fiber of `#main-calendar-id .rbc-calendar` (the first `stateNode` with an
+`isInSplitView` method) and patches its prototype: `isInSplitView` honours only the explicit
+"Split view" toggle (device-local `settings-storage.isSplitView`), and `mergeSameEvents` drops an
+explicit `inputView` (which would force per-owner merging for 1) unless that toggle is on. Then
+`resetEvents()` rebuilds the events. Nothing is hidden in the DOM; nothing is written anywhere.
+If the page is React but the component is not found, it warns (`single-day:component-not-found`).
+
+### 5.4e `menu-extras` — Settings and version in the side menu [fragile]
+
+Appended as the last section of `.menu-bar .menu-bar-wrapper` (Vimcal's own section/item
+classes): **Settings** opens Vimcal's settings modal with its desktop hotkey (`Ctrl+,`, then
+`Cmd+,`; Mousetrap on `document`), falling back to calling `openSettingsModal()` on the layout
+component found through the fiber of `#layout`; success = `#settings_modal-id` exists. Below it
+**`Vimcalt v<shell>/<bundle>`** (`__VAU_BOOT.shellVersion` / `VAU.version`; bundle only without a
+shell version) posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
+it with `ACTION_VIEW`; desktop fallback `window.open`).
+
+### 5.4f Modals on the phone (layout.css L7, L13–L16) [fragile]
+
+- **L13** every `.ReactModal__Content` (portalled to `<body>`, hence `body:has(#layout.app-wrapper-mobile)`):
+  fixed, `inset: 0`, 100vw × 100dvh, safe-area padding, own scroller, no transform; inline pixel
+  widths inside are capped (`max-width: 100%`), `.flex` rows wrap, the close button gets a 44 px
+  target at the top right.
+- **L14** settings (`#settings_modal-id`): the section list sits above the settings as a
+  two-column, 148 px scroller instead of a 210 px side column.
+- **L15** command menu (`.command-center-wrapper`, not a ReactModal): full-screen column, the
+  result list takes the remaining height. Back closes it.
+- **L7** event details pop-up (`#POP_UP_CONTAINER_ID.event-pop-up`): full screen, 40 px toolbar targets.
+- **L16** event form (`#event-form`) and availability panel (`#availability-panel`): fixed
+  332 / 360 px columns dropped, the form scroller ends above the sticky Save bar, Save fits the width.
+- Search view: L9.
+
+Selectors that are utility classes rather than names (`.absolute.top-5.right-5`, `.flex.justify-end`,
+`.overflow-y-auto`, `.width-1px`) are the fragile ones.
+
+### 5.4g `demo` — demo mode for screenshots [fragile]
+
+Off unless `vau:config.demo === true` (or bridge message `demo.set {on}`; turning it off
+reloads). Replaces on render, before paint (MutationObserver on `document`, child list +
+character data): event titles (`.rbc-event`, agenda summary, pop-up title) → a fixed list
+("Standup", "Focus time", …) chosen by a hash of the original, so the same event always gets
+the same title; calendar-list names → "Work", "Personal", …; split-view owners → "Alex Example",
+…; account name/address → "You" / "you@example.com"; every e-mail address and link anywhere →
+`you@example.com` / `https://example.com`. In the event pop-up, event/availability panel,
+search view and agenda, any other text that is not a date/time is blurred (`.vau-demo-blur`).
+Field values and select values are blurred by CSS; every image that is not part of Vimcal's
+own shell is drawn as a generic initial avatar. Display only. Pure text functions in
+`VAU.demoText`.
 
 ### 5.5 `notifications` — Notification API shim
 
@@ -972,11 +1051,19 @@ A static harness page (`inject/test/harness.html`, synthetic DOM mirroring §5.3
   `master_account_settings`; unrelated responses are returned as the same object, unparsed;
   transformer exception → passthrough.
 - `route-guard`: `/mobile-download` → `/home` + `popstate`; loop limit; sign-up email call stubbed.
-- `gestures` (pure): edge band, direction lock, thresholds, tracker, swipe → action table.
-  With the synthetic DOM and synthetic touch events: grid swipes click the toolbar arrows;
-  vertical moves, long-press drags and text fields do not; edge swipe → calendar list → side
-  menu; swipe left and Back close; no touch event is ever cancelled.
-- `drawers`: toolbar button; taps behind the open calendar list never reach the calendar.
+- `gestures` (pure): left and right edge bands, direction lock, thresholds, tracker, swipe →
+  action table. With the synthetic DOM and synthetic touch events: grid swipes click the toolbar
+  arrows; vertical moves, long-press drags and text fields do not; left edge → side menu, right
+  edge → calendar list; swipes towards the drawer's edge and Back close; no touch event is ever
+  cancelled.
+- `drawers`: toolbar button (next to the avatar); taps behind the open calendar list never reach
+  the calendar.
+- `overscroll` (pure): rubber-band offset (resistance, monotonic, bounded, symmetric), ends,
+  pull bookkeeping. DOM: a pull past the top moves the scroller and release resets it; sideways
+  and inward moves do nothing; nothing is cancelled.
+- `menu-extras`: section placement, version label, `open.external`, the settings hotkey.
+- `demo` (pure): deterministic placeholders, date/time detection, address/link scrubbing. DOM:
+  titles, calendar names, addresses replaced as they render; unknown pop-up text blurred.
 - `notifications`: `permission`, both `requestPermission` forms, `onclick` and
   `addEventListener("click")` both fire on `notify.click`, `close()`.
 - `auth-relay`: rewrites only with boot flag, only matching bodies, at most twice.
