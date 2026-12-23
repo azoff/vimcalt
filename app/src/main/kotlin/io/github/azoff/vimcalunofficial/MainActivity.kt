@@ -1,0 +1,522 @@
+package io.github.azoff.vimcalunofficial
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.core.net.toUri
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import io.github.azoff.vimcalunofficial.auth.AuthController
+import io.github.azoff.vimcalunofficial.auth.AuthMethod
+import io.github.azoff.vimcalunofficial.auth.AuthOutcome
+import io.github.azoff.vimcalunofficial.notify.NotificationBridge
+import io.github.azoff.vimcalunofficial.settings.SettingsDialog
+import io.github.azoff.vimcalunofficial.settings.ShellPrefs
+import io.github.azoff.vimcalunofficial.update.ActiveBundle
+import io.github.azoff.vimcalunofficial.update.BundleStore
+import io.github.azoff.vimcalunofficial.web.BootConfig
+import io.github.azoff.vimcalunofficial.web.Bridge
+import io.github.azoff.vimcalunofficial.web.BridgeMessage
+import io.github.azoff.vimcalunofficial.web.InjectScript
+import io.github.azoff.vimcalunofficial.web.NavigationPolicy
+import io.github.azoff.vimcalunofficial.web.VimcalWebView
+import org.json.JSONObject
+
+/** The single Activity: a full-screen WebView on https://calendar.vimcal.com (SPEC §3.1). */
+class MainActivity : Activity() {
+
+    private lateinit var prefs: ShellPrefs
+    private lateinit var auth: AuthController
+    private lateinit var notifications: NotificationBridge
+    private lateinit var bundleStore: BundleStore
+    private lateinit var bridge: Bridge
+    private var webView: WebView? = null
+
+    private var activeBundle: ActiveBundle? = null
+    private var scriptHandler: ScriptHandler? = null
+
+    /** URL loaded with authRelay on; the flag is reset once that page has finished. */
+    private var relayUrl: String? = null
+    private var relayLoadStarted = false
+
+    /** Incremented on every main-frame page start: identifies the live page instance. */
+    private var pageGeneration = 0
+
+    /** Debug-only experiment switch (E0/E5): sign-in pages load inside the WebView. */
+    private var allowAuthInWebView = false
+
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var backPending: Runnable? = null
+    private var backSeq = 0
+
+    @SuppressLint("SourceLockedOrientationActivity") // phones only (smallest width < 600dp), SPEC §3.1
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        prefs = ShellPrefs(this)
+        auth = AuthController(this, prefs)
+        notifications = NotificationBridge(this)
+        bundleStore = BundleStore(this)
+
+        if (!VimcalWebView.isSupported()) {
+            setContentView(TextView(this).apply {
+                setText(R.string.webview_unsupported)
+                gravity = Gravity.CENTER
+                setPadding(48, 48, 48, 48)
+            })
+            return
+        }
+
+        bridge = Bridge(::onBridgeMessage)
+        val wv = VimcalWebView.create(this, bridge)
+        wv.webViewClient = ShellWebViewClient()
+        wv.webChromeClient = ShellChromeClient()
+        webView = wv
+
+        val root = FrameLayout(this)
+        root.addView(wv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // Edge-to-edge is enforced at targetSdk 35+: keep the page clear of bars, cutouts and the IME.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val i = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+            )
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            WindowInsets.CONSUMED
+        }
+        setContentView(root)
+        registerBack()
+
+        installScript(authRelay = false)
+        if (!handleIntent(intent, coldStart = true)) wv.loadUrl(HOME_URL)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (webView != null) handleIntent(intent, coldStart = false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Deliberately no webView.onPause()/pauseTimers(): reminders run on page timers (SPEC §7.1).
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
+    }
+
+    // --- Intents ---------------------------------------------------------------------------
+
+    /** Returns true if something was loaded into the WebView. */
+    private fun handleIntent(intent: Intent, coldStart: Boolean): Boolean {
+        val wv = webView ?: return false
+        if (BuildConfig.DEBUG) applyDebugExtras(intent)
+
+        when (intent.action) {
+            ACTION_SETTINGS -> {
+                if (coldStart) wv.loadUrl(HOME_URL)
+                showSettings()
+                return coldStart
+            }
+            NotificationBridge.ACTION_NOTIFICATION_TAP -> {
+                val nid = intent.getIntExtra(NotificationBridge.EXTRA_NID, -1)
+                val gen = intent.getIntExtra(NotificationBridge.EXTRA_PAGE_GENERATION, -1)
+                if (!coldStart && gen == pageGeneration && nid >= 0) {
+                    bridge.send("notify.click", JSONObject().put("nid", nid))
+                }
+                return false
+            }
+        }
+
+        val outcome = auth.handleIntent(intent) ?: return false
+        // Consume the intent so a recreation does not replay the code.
+        setIntent(Intent(this, MainActivity::class.java))
+        when (outcome) {
+            is AuthOutcome.Resume -> {
+                VauLog.d("auth: resuming in WebView, authRelay=${outcome.authRelay}")
+                if (outcome.authRelay) {
+                    relayUrl = outcome.url
+                    installScript(authRelay = true)
+                }
+                wv.loadUrl(outcome.url)
+                return true
+            }
+            is AuthOutcome.Rejected -> {
+                VauLog.w("auth: deep link rejected: ${outcome.reason}")
+                Toast.makeText(this, getString(R.string.sign_in_failed, outcome.reason), Toast.LENGTH_LONG).show()
+                return false
+            }
+        }
+    }
+
+    private fun applyDebugExtras(intent: Intent) {
+        intent.getStringExtra(EXTRA_DEBUG_AUTH_METHOD)?.let {
+            auth.method = AuthMethod.fromKey(it)
+            VauLog.d("debug: auth method set to ${auth.method.key}")
+        }
+        if (intent.hasExtra(EXTRA_DEBUG_AUTH_IN_WEBVIEW)) {
+            allowAuthInWebView = intent.getBooleanExtra(EXTRA_DEBUG_AUTH_IN_WEBVIEW, false)
+            VauLog.d("debug: sign-in pages in WebView = $allowAuthInWebView")
+        }
+    }
+
+    // --- Script injection ------------------------------------------------------------------
+
+    @SuppressLint("RequiresFeature") // DOCUMENT_START_SCRIPT is checked in onCreate (VimcalWebView.isSupported)
+    private fun installScript(authRelay: Boolean) {
+        val wv = webView ?: return
+        val bundle = bundleStore.active().also { activeBundle = it }
+        val boot = BootConfig(
+            shellApi = BuildConfig.SHELL_API,
+            shellVersion = BuildConfig.VERSION_NAME,
+            bundleVersion = bundle.version,
+            bundleSource = bundle.source,
+            authRelay = if (authRelay) "desktop" else null,
+            notificationPermission = notifications.permissionState(),
+        )
+        val script = InjectScript.assemble(
+            boot = boot,
+            bundle = bundle.code,
+            spike = BuildConfig.SPIKE_SCRIPTS || bundle.isPlaceholder,
+            probe = BuildConfig.DEBUG,
+        )
+        scriptHandler?.remove()
+        scriptHandler = WebViewCompat.addDocumentStartJavaScript(wv, script, setOf(NavigationPolicy.APP_ORIGIN))
+        VauLog.d(
+            "script installed: bundle=${bundle.source} v${bundle.version} placeholder=${bundle.isPlaceholder} " +
+                "authRelay=$authRelay"
+        )
+    }
+
+    // --- Navigation ------------------------------------------------------------------------
+
+    /** Applies the navigation table; returns true if the WebView must not load [url] itself. */
+    private fun route(url: String, fromNewWindow: Boolean): Boolean {
+        return when (NavigationPolicy.decide(url, allowAuthInWebView)) {
+            NavigationPolicy.Action.WEBVIEW -> {
+                if (fromNewWindow) {
+                    if (NavigationPolicy.isAppUrl(url)) webView?.loadUrl(url) else openExternal(url)
+                    true
+                } else {
+                    false
+                }
+            }
+            NavigationPolicy.Action.AUTH -> {
+                if (url.startsWith(NavigationPolicy.DESKTOP_SCHEME + ":", ignoreCase = true)) {
+                    handleIntent(Intent(Intent.ACTION_VIEW, url.toUri()), coldStart = false)
+                } else if (!auth.startSignIn(url)) {
+                    Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show()
+                }
+                true
+            }
+            NavigationPolicy.Action.EXTERNAL -> {
+                openExternal(url)
+                true
+            }
+            NavigationPolicy.Action.BLOCK -> true
+        }
+    }
+
+    private fun openExternal(url: String) {
+        val intent = if (url.startsWith("intent:", ignoreCase = true)) {
+            try {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
+                    component = null
+                    selector = null
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                }
+            } catch (_: Exception) {
+                return
+            }
+        } else {
+            Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private inner class ShellWebViewClient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame) return false
+            return route(request.url.toString(), fromNewWindow = false)
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            pageGeneration++
+            if (relayUrl != null) relayLoadStarted = true
+            bridge.reset()
+            permissionRequestIds.clear()
+            cancelBackWait()
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (relayLoadStarted) {
+                // authRelay applies to exactly one page load (SPEC §6.2 step 4). The URL is not
+                // compared: the page may already have rewritten it with history.replaceState.
+                relayUrl = null
+                relayLoadStarted = false
+                installScript(authRelay = false)
+            }
+            if (BuildConfig.DEBUG && NavigationPolicy.isAppUrl(url)) logSessionPresence("page finished")
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // The renderer crashed or was killed for memory: drop this WebView and start over
+            // instead of letting the whole app crash.
+            VauLog.w("renderer gone (crash=${detail.didCrash()}); recreating the activity")
+            if (view == webView) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                webView = null
+                scriptHandler = null
+                recreate()
+            }
+            return true
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            if (BuildConfig.DEBUG && NavigationPolicy.isAppUrl(url)) {
+                val path = url!!.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#')
+                VauLog.d("route: /$path")
+                if (path == "home") logSessionPresence("route /home")
+            }
+        }
+    }
+
+    /** E2: presence of a session cookie only, never its value. */
+    private fun logSessionPresence(where: String) {
+        val cookies = CookieManager.getInstance().getCookie("https://prod.vimcal.com")
+        VauLog.d("E2 ($where): prod.vimcal.com cookie present=${!cookies.isNullOrEmpty()}")
+    }
+
+    private inner class ShellChromeClient : WebChromeClient() {
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            // Capture the target URL of window.open(_blank) and route it; never show a second WebView.
+            val temp = WebView(this@MainActivity)
+            var routed = false
+            fun once(url: String?) {
+                if (routed || url.isNullOrEmpty() || url == "about:blank") return
+                routed = true
+                route(url, fromNewWindow = true)
+                mainHandler.post { temp.destroy() }
+            }
+            temp.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    once(request.url.toString())
+                    return true
+                }
+
+                override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
+                    once(url)
+                    v.stopLoading()
+                }
+
+                override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    v.destroy()
+                    return true
+                }
+            }
+            (resultMsg.obj as WebView.WebViewTransport).webView = temp
+            resultMsg.sendToTarget()
+            return true
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: FileChooserParams,
+        ): Boolean {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = filePathCallback
+            return try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(fileChooserParams.createIntent(), REQUEST_FILE)
+                true
+            } catch (_: ActivityNotFoundException) {
+                fileCallback = null
+                false
+            }
+        }
+    }
+
+    @Deprecated("Platform Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_FILE) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+        }
+    }
+
+    // --- Bridge ----------------------------------------------------------------------------
+
+    private fun onBridgeMessage(msg: BridgeMessage) {
+        val body = msg.body
+        when (msg.type) {
+            "ready" -> VauLog.d(
+                "bridge: ready bundleVersion=${body.optInt("bundleVersion")} " +
+                    "modules=${body.optJSONObject("modules")} checks=${body.opt("checks")}"
+            )
+            // Diagnostics banner "Check" button. The update checker arrives in M6; until then this is a no-op.
+            "update.check" -> VauLog.d("bridge: update.check requested (update checker not built yet, M6)")
+            "log" -> VauLog.d("page[${body.optString("level", "info")}]: ${body.optString("msg").take(500)}")
+            "notify.show" -> notifications.show(
+                nid = body.optInt("nid", -1),
+                title = body.optString("title"),
+                body = body.optString("body"),
+                tag = body.optString("tag").ifEmpty { null },
+                pageGeneration = pageGeneration,
+            )
+            "notify.close" -> notifications.close(body.optInt("nid", -1))
+            "notify.requestPermission" -> {
+                msg.id?.let { permissionRequestIds += it }
+                if (!notifications.requestPermission(this, REQUEST_NOTIFICATIONS)) replyPermission()
+            }
+            "open.external" -> body.optString("url").takeIf { it.isNotEmpty() }?.let { url ->
+                if (NavigationPolicy.decide(url) != NavigationPolicy.Action.BLOCK) openExternal(url)
+            }
+            "open.settings" -> showSettings()
+            "back.result" -> onBackResult(body.optBoolean("handled", false))
+            else -> VauLog.d("bridge: unknown message type ${msg.type.take(40)}")
+        }
+    }
+
+    /** Pending `notify.requestPermission` ids; each gets a reply with `re` (bridge correlation). */
+    private val permissionRequestIds = mutableListOf<Int>()
+
+    private fun replyPermission() {
+        val state = notifications.permissionState()
+        if (permissionRequestIds.isEmpty()) {
+            bridge.send("notify.permission", JSONObject().put("state", state))
+        }
+        permissionRequestIds.forEach { bridge.send("notify.permission", JSONObject().put("state", state).put("re", it)) }
+        permissionRequestIds.clear()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            replyPermission()
+            // Keep boot config truthful for the next page load.
+            installScript(authRelay = relayUrl != null)
+        }
+    }
+
+    // --- Back ------------------------------------------------------------------------------
+
+    private fun registerBack() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                OnBackInvokedCallback { onBack() },
+            )
+        }
+    }
+
+    // Only reached on Android 12 (API 31-32); 13+ is handled by the OnBackInvokedCallback above.
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Used on Android 12 only; 13+ uses OnBackInvokedCallback")
+    override fun onBackPressed() {
+        onBack()
+    }
+
+    /** Ask the page to close a panel/modal; if it does not answer in time, background the app. */
+    private fun onBack() {
+        if (webView == null || !bridge.isConnected) {
+            moveTaskToBack(true)
+            return
+        }
+        cancelBackWait()
+        val timeout = Runnable {
+            backPending = null
+            moveTaskToBack(true)
+        }
+        backPending = timeout
+        if (bridge.send("back", JSONObject().put("id", ++backSeq))) {
+            mainHandler.postDelayed(timeout, BACK_TIMEOUT_MS)
+        } else {
+            backPending = null
+            moveTaskToBack(true)
+        }
+    }
+
+    private fun onBackResult(handled: Boolean) {
+        val pending = backPending ?: return
+        cancelBackWait()
+        if (!handled) pending.run()
+    }
+
+    private fun cancelBackWait() {
+        backPending?.let { mainHandler.removeCallbacks(it) }
+        backPending = null
+    }
+
+    // --- Settings --------------------------------------------------------------------------
+
+    private fun showSettings() {
+        SettingsDialog(
+            activity = this,
+            auth = auth,
+            bundle = { activeBundle ?: bundleStore.active() },
+            clearSiteData = ::clearSiteData,
+        ).show()
+    }
+
+    /** "Sign out everywhere locally": the WebView only ever holds Vimcal's cookies and storage. */
+    private fun clearSiteData() {
+        CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush() }
+        WebStorage.getInstance().deleteAllData()
+        webView?.clearCache(true)
+        webView?.loadUrl(HOME_URL)
+    }
+
+    companion object {
+        const val HOME_URL = "https://calendar.vimcal.com/home"
+        const val ACTION_SETTINGS = "io.github.azoff.vimcalunofficial.action.SETTINGS"
+
+        /** Debug builds only: `--es vau.authMethod A|B` persists the sign-in method. */
+        const val EXTRA_DEBUG_AUTH_METHOD = "vau.authMethod"
+
+        /** Debug builds only: `--ez vau.authInWebView true` disables sign-in interception (E0). */
+        const val EXTRA_DEBUG_AUTH_IN_WEBVIEW = "vau.authInWebView"
+
+        private const val REQUEST_FILE = 1
+        private const val REQUEST_NOTIFICATIONS = 2
+        private const val BACK_TIMEOUT_MS = 400L
+    }
+}

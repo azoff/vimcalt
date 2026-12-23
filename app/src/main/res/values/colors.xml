@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#FFFFFFFF</color>
+    <color name="icon_background">#FF2B2A6B</color>
+    <color name="icon_page">#FFF5F3EC</color>
+    <color name="icon_grid">#FFB9B6D6</color>
+    <color name="icon_event">#FFF2A93B</color>
+</resources>

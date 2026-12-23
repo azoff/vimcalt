@@ -1,0 +1,30 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Machine-local config (SDK path) and IDE files
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Signing material: never commit
+*.jks
+*.keystore
+*.pem
+*.p12
+release.jks
+
+# Generated inject bundle
+/dist/
+/app/src/main/assets/inject.js
+
+# Python bytecode (tools/dev-inject.py)
+__pycache__/
+*.pyc

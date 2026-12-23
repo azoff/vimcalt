@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle (cache + wrapper validation)
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: PII check
+        run: sh tools/check-no-pii.sh
+
+      - name: Build inject bundle
+        run: |
+          sh tools/build-bundle.sh
+          node --check dist/inject.js
+
+      - name: Unit tests, lint, debug APK
+        run: ./gradlew --no-configuration-cache :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Upload debug APK and bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-build
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            dist/inject.js
+            app/build/reports/
+          if-no-files-found: warn
