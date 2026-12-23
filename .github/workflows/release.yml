@@ -61,7 +61,7 @@ jobs:
           SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew --no-configuration-cache :app:testReleaseUnitTest :app:assembleRelease
+        run: ./gradlew --no-configuration-cache :app:testDebugUnitTest :app:assembleRelease
 
       - name: Verify APK signature and stage assets
         run: |
