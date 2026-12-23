@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -8,7 +8,7 @@ import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import io.github.azoff.vimcalunofficial.BuildConfig
+import io.github.azoff.vimcalt.BuildConfig
 
 /** WebView construction and the settings table of SPEC §3.1. */
 object VimcalWebView {
@@ -20,7 +20,7 @@ object VimcalWebView {
 
     /** Must stay free of " electron/" so Vimcal never enters its Electron mode (SPEC §2.1). */
     fun userAgent(defaultUa: String): String =
-        "$defaultUa VimcalUnofficial/${BuildConfig.VERSION_NAME}"
+        "$defaultUa Vimcalt/${BuildConfig.VERSION_NAME}"
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature") // features checked by isSupported() first
     fun create(context: Context, bridge: Bridge): WebView {

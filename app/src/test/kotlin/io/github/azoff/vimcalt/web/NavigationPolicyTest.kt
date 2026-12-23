@@ -1,6 +1,6 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
-import io.github.azoff.vimcalunofficial.web.NavigationPolicy.Action
+import io.github.azoff.vimcalt.web.NavigationPolicy.Action
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

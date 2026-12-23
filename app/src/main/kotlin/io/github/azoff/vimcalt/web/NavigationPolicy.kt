@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
 /**
  * What to do with a main-frame navigation (SPEC §3.1). Pure function of the URL string so it

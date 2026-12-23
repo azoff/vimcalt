@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial
+package io.github.azoff.vimcalt
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -31,20 +31,21 @@ import android.window.OnBackInvokedDispatcher
 import androidx.core.net.toUri
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
-import io.github.azoff.vimcalunofficial.auth.AuthController
-import io.github.azoff.vimcalunofficial.auth.AuthMethod
-import io.github.azoff.vimcalunofficial.auth.AuthOutcome
-import io.github.azoff.vimcalunofficial.notify.NotificationBridge
-import io.github.azoff.vimcalunofficial.settings.SettingsDialog
-import io.github.azoff.vimcalunofficial.settings.ShellPrefs
-import io.github.azoff.vimcalunofficial.update.ActiveBundle
-import io.github.azoff.vimcalunofficial.update.BundleStore
-import io.github.azoff.vimcalunofficial.web.BootConfig
-import io.github.azoff.vimcalunofficial.web.Bridge
-import io.github.azoff.vimcalunofficial.web.BridgeMessage
-import io.github.azoff.vimcalunofficial.web.InjectScript
-import io.github.azoff.vimcalunofficial.web.NavigationPolicy
-import io.github.azoff.vimcalunofficial.web.VimcalWebView
+import io.github.azoff.vimcalt.auth.AuthController
+import io.github.azoff.vimcalt.auth.AuthMethod
+import io.github.azoff.vimcalt.auth.AuthOutcome
+import io.github.azoff.vimcalt.notify.NotificationBridge
+import io.github.azoff.vimcalt.settings.SettingsDialog
+import io.github.azoff.vimcalt.settings.ShellPrefs
+import io.github.azoff.vimcalt.update.ActiveBundle
+import io.github.azoff.vimcalt.update.BundleStore
+import io.github.azoff.vimcalt.web.BootConfig
+import io.github.azoff.vimcalt.web.Bridge
+import io.github.azoff.vimcalt.web.BridgeMessage
+import io.github.azoff.vimcalt.web.EdgeSwipeZone
+import io.github.azoff.vimcalt.web.InjectScript
+import io.github.azoff.vimcalt.web.NavigationPolicy
+import io.github.azoff.vimcalt.web.VimcalWebView
 import org.json.JSONObject
 
 /** The single Activity: a full-screen WebView on https://calendar.vimcal.com (SPEC §3.1). */
@@ -112,6 +113,8 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         setContentView(root)
+        // The bundle's left-edge swipe opens menus; keep that strip away from the back gesture.
+        EdgeSwipeZone.install(wv)
         registerBack()
 
         installScript(authRelay = false)
@@ -507,7 +510,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val HOME_URL = "https://calendar.vimcal.com/home"
-        const val ACTION_SETTINGS = "io.github.azoff.vimcalunofficial.action.SETTINGS"
+        const val ACTION_SETTINGS = "io.github.azoff.vimcalt.action.SETTINGS"
 
         /** Debug builds only: `--es vau.authMethod A|B` persists the sign-in method. */
         const val EXTRA_DEBUG_AUTH_METHOD = "vau.authMethod"

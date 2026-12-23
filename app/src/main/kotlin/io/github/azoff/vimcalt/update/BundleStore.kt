@@ -1,14 +1,15 @@
-package io.github.azoff.vimcalunofficial.update
+package io.github.azoff.vimcalt.update
 
 import android.content.Context
-import io.github.azoff.vimcalunofficial.BuildConfig
-import io.github.azoff.vimcalunofficial.VauLog
+import io.github.azoff.vimcalt.BuildConfig
+import io.github.azoff.vimcalt.VauLog
 import java.io.File
 
 /** Parsed first line of an inject bundle (SPEC §5): `/* … inject bundle v<N> (minShellApi <M>) */`. */
 data class BundleHeader(val version: Int, val minShellApi: Int) {
     companion object {
-        private val HEADER = Regex("""^/\* vimcal-android-unofficial inject bundle v(\d+) \(minShellApi (\d+)\) \*/""")
+        // "vimcalt" since the rename; the pre-rename prefix stays accepted so either bundle loads.
+        private val HEADER = Regex("""^/\* (?:vimcalt|vimcal-android-unofficial) inject bundle v(\d+) \(minShellApi (\d+)\) \*/""")
 
         fun parse(source: String): BundleHeader? {
             val first = source.lineSequence().firstOrNull() ?: return null

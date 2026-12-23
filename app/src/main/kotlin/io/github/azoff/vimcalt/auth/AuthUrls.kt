@@ -1,6 +1,6 @@
-package io.github.azoff.vimcalunofficial.auth
+package io.github.azoff.vimcalt.auth
 
-import io.github.azoff.vimcalunofficial.web.NavigationPolicy
+import io.github.azoff.vimcalt.web.NavigationPolicy
 import java.io.ByteArrayOutputStream
 
 /** OAuth provider, derived from the authorize URL host or the deep-link key. */

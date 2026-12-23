@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
 import android.annotation.SuppressLint
 import android.net.Uri
@@ -6,7 +6,7 @@ import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
-import io.github.azoff.vimcalunofficial.VauLog
+import io.github.azoff.vimcalt.VauLog
 import org.json.JSONException
 import org.json.JSONObject
 

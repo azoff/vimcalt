@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'view-switcher', 'notifications', 'auth-relay', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'view-switcher', 'notifications', 'auth-relay', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -26,7 +26,7 @@
     async run(T, VAU) {
       T.eq(VAU.modules.bridge, 'off', 'bridge off by kill switch');
       T.eq(VAU.modules.notifications, 'error', 'notifications failed');
-      for (const m of ['route-guard', 'local-settings', 'layout', 'view-switcher', 'auth-relay', 'diagnostics']) T.eq(VAU.modules[m], 'ok', `${m} still ok`);
+      for (const m of ['route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'view-switcher', 'auth-relay', 'diagnostics']) T.eq(VAU.modules[m], 'ok', `${m} still ok`);
     },
   });
 
@@ -279,16 +279,205 @@
       H.buildHome({ sideMenuOpen: true });
       let escapes = 0;
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && e.keyCode === 27) {
-          escapes++;
-          document.getElementById('side-menu-bar-container').className = '';
-        }
+        if (e.key === 'Escape' && e.keyCode === 27) escapes++;
       });
       H.nativeSend({ t: 'back', id: 5 });
       H.nativeSend({ t: 'back', id: 6 });
       const results = H.postsOf('back.result');
       T.eq(results.map((r) => [r.re, r.handled]), [[5, true], [6, false]], 'handled then unhandled');
       T.eq(escapes, 1, 'Escape dispatched once');
+    },
+  });
+
+  H.add('local-settings: the time-zone write stays on the phone', {
+    async run(T, VAU) {
+      const res = await patch({ local_time_zone: 'Etc/UTC' });
+      T.eq(H.net.length, 0, 'PATCH with only local_time_zone never hits the network');
+      T.eq(res.status, 200, 'synthetic 200');
+      await patch({ local_time_zone: 'Etc/UTC', dark_mode: true });
+      T.eq(JSON.parse(H.net[0].body).settings, { dark_mode: true }, 'stripped from a mixed PATCH');
+      T.ok(VAU.api['local-settings'].keys.indexOf('local_time_zone') !== -1, 'listed as phone-local');
+    },
+  });
+
+  /* ---------------------------------------------------------------- gestures (pure) */
+
+  H.add('gestures: left-edge band matches the native exclusion strip', {
+    async run(T, VAU) {
+      const G = VAU.gesture;
+      T.eq([G.DEFAULTS.edgeWidth, G.DEFAULTS.edgeBandHalf], [24, 100], 'band constants (SPEC §3.1)');
+      const vh = 915;
+      T.ok(G.inEdgeBand(0, 457, vh), 'x=0 at centre');
+      T.ok(G.inEdgeBand(23, 358, vh), 'x=23, just inside the top of the band');
+      T.ok(G.inEdgeBand(23, 557, vh), 'just inside the bottom of the band');
+      T.ok(!G.inEdgeBand(24, 457, vh), 'x=24 is outside');
+      T.ok(!G.inEdgeBand(5, 357, vh), 'above the band');
+      T.ok(!G.inEdgeBand(5, 558, vh), 'below the band');
+      T.ok(!G.inEdgeBand(5, 40, vh), 'top of the screen stays the system back gesture');
+      T.ok(G.inEdgeBand(5, 60, 150), 'a short viewport is covered entirely');
+    },
+  });
+
+  H.add('gestures: direction lock and thresholds', {
+    async run(T, VAU) {
+      const G = VAU.gesture;
+      T.eq(G.lock(4, 3, 50), null, 'inside the slop: undecided');
+      T.eq(G.lock(0, 0, 400), 'hold', 'resting finger = long-press, left to Vimcal');
+      T.eq(G.lock(40, 2, 300), 'hold', 'moving only after a rest is a long-press drag');
+      T.eq(G.lock(14, 3, 40), 'h', 'mostly sideways: horizontal');
+      T.eq(G.lock(-30, 10, 60), 'h', 'leftwards too');
+      T.eq(G.lock(3, 14, 40), 'v', 'mostly up/down: vertical (scroll)');
+      T.eq(G.lock(12, 11, 40), 'v', 'diagonal goes to scrolling');
+      T.eq(G.swipe(-80, 6, 200), 'left', 'long enough');
+      T.eq(G.swipe(90, -10, 600), 'right', 'slow but long');
+      T.eq(G.swipe(-40, 2, 60), 'left', 'short flick is fast enough');
+      T.eq(G.swipe(-40, 2, 300), null, 'short and slow: nothing');
+      T.eq(G.swipe(20, 0, 20), null, 'too short even when fast');
+      T.eq(G.swipe(70, 60, 150), null, 'ended diagonally: nothing');
+      T.eq(G.swipe(-8, 0, 300), null, 'came back to the start: nothing');
+    },
+  });
+
+  H.add('gestures: tracker locks once per touch', {
+    async run(T, VAU) {
+      const tr = VAU.gesture.tracker();
+      tr.start(200, 300, 0);
+      T.eq(tr.move(203, 301, 16), null, 'undecided');
+      T.eq(tr.move(202, 330, 48), 'v', 'locks vertical');
+      T.eq(tr.move(120, 332, 96), 'v', 'stays vertical when the finger then goes sideways');
+      T.eq(tr.end(100, 332, 120).dir, null, 'no swipe from a scroll');
+      tr.start(300, 300, 0);
+      tr.move(280, 302, 30);
+      T.eq(tr.end(200, 320, 140), { dir: 'left', dx: -100 }, 'horizontal lock survives later drift');
+      tr.start(300, 300, 0);
+      T.eq(tr.move(300, 300, 400), 'hold', 'long-press');
+      T.eq(tr.end(150, 300, 900).dir, null, 'drag after a long-press is not a swipe');
+      T.eq(tr.end(0, 0, 0).dir, null, 'end without start');
+    },
+  });
+
+  H.add('gestures: what a swipe does', {
+    async run(T, VAU) {
+      const A = VAU.gesture.action;
+      const s = (o) => Object.assign({ dir: 'right', edge: false, far: false, open: null, onGrid: false, onDrawer: false }, o);
+      T.eq(A(s({ dir: 'left', onGrid: true })), 'next', 'grid, left: next period');
+      T.eq(A(s({ onGrid: true })), 'prev', 'grid, right: previous period');
+      T.eq(A(s({ dir: 'left' })), null, 'off the grid: nothing');
+      T.eq(A(s({ edge: true, onGrid: true })), 'calendars', 'edge: calendar list first');
+      T.eq(A(s({ edge: true, far: true })), 'menu', 'long edge swipe: straight to the side menu');
+      T.eq(A(s({ edge: true, open: 'calendars' })), 'menu', 'edge again: side menu');
+      T.eq(A(s({ onDrawer: true, open: 'calendars' })), 'menu', 'right on the drawer: side menu');
+      T.eq(A(s({ onGrid: true, open: 'calendars' })), null, 'right on the scrim: nothing');
+      T.eq(A(s({ dir: 'left', open: 'calendars', onGrid: true })), 'close', 'left closes the calendar list');
+      T.eq(A(s({ dir: 'left', open: 'menu' })), 'close', 'left closes the side menu');
+      T.eq(A(s({ edge: true, open: 'menu' })), null, 'nothing further than the side menu');
+      T.eq(A(s({ edge: true, open: 'other' })), 'back', 'edge with a panel open: Back');
+      T.eq(A(s({ dir: 'left', onGrid: true, open: 'other' })), null, 'no navigation under a panel');
+      T.eq(A(s({ dir: null })), null, 'no swipe');
+    },
+  });
+
+  /* ---------------------------------------------------------------- gestures + drawers (DOM) */
+
+  H.add('gestures: grid swipes drive the toolbar arrows, scrolls and long-presses do not', {
+    async run(T, VAU) {
+      H.buildHome();
+      const grid = document.querySelector('.rbc-time-content');
+      const cy = Math.round(innerHeight / 2);
+      const off = cy + 150; // outside the edge band
+      T.ok(!H.swipe(grid, 300, off, 120, off + 6, 120), 'no event is cancelled (scrolling stays native)');
+      T.eq(H.nav, ['next'], 'swipe left: next');
+      H.swipe(grid, 120, off, 300, off - 5, 120);
+      T.eq(H.nav, ['next', 'prev'], 'swipe right: previous');
+      H.swipe(grid, 300, off, 305, off + 200, 150);
+      H.swipe(grid, 300, off, 120, off, 150, 400);
+      H.swipe(grid, 300, off, 285, off, 200);
+      H.swipe(document.querySelector('.weekly-tool-bar'), 300, 20, 120, 20, 120);
+      T.eq(H.nav.length, 2, 'vertical, long-press drag, tiny move and toolbar swipe do nothing');
+      H.swipe(grid, 5, off, 200, off, 120);
+      T.eq(H.nav.length, 3, 'left edge outside the band is an ordinary grid swipe');
+      T.eq(VAU.api.drawers.state(), null, 'and opens nothing');
+      const field = document.createElement('input');
+      grid.appendChild(field);
+      H.swipe(field, 300, off, 120, off, 120);
+      T.eq(H.nav.length, 3, 'touches starting in a text field are left alone');
+      T.eq(getComputedStyle(document.querySelector('.rbc-time-view')).touchAction, 'pan-y', 'L12 touch-action');
+    },
+  });
+
+  H.add('gestures + drawers: edge swipe opens the calendar list, then the side menu; Back and swipe close', {
+    async run(T, VAU) {
+      H.buildHome();
+      const D = VAU.api.drawers;
+      const grid = document.querySelector('.rbc-time-content');
+      const panel = document.querySelector('.side-panel-container');
+      const cy = Math.round(innerHeight / 2);
+      const edge = () => H.swipe(grid, 5, cy, 150, cy + 4, 120);
+      edge();
+      T.eq(D.state(), 'calendars', 'first edge swipe: calendar list');
+      T.eq(getComputedStyle(panel).display, 'block', 'L11 panel shown');
+      T.eq(getComputedStyle(panel).position, 'fixed', 'as an overlay');
+      T.ok(panel.getBoundingClientRect().width <= innerWidth, 'fits the screen');
+      T.eq(getComputedStyle(panel.querySelector('.render-agenda-content')).overflowY, 'auto', 'its list scrolls');
+      T.eq(H.nav, [], 'no navigation');
+      edge();
+      T.eq(D.state(), 'menu', 'second edge swipe: side menu');
+      T.eq(getComputedStyle(panel).display, 'none', 'calendar list hidden again');
+      H.swipe(grid, 250, cy, 100, cy, 120);
+      T.eq(D.state(), null, 'swipe left closes the side menu');
+      H.swipe(grid, 5, cy, innerWidth * 0.7, cy, 200);
+      T.eq(D.state(), 'menu', 'one long edge swipe goes straight to the side menu');
+      H.nativeSend({ t: 'back', id: 1 });
+      T.eq(D.state(), null, 'Back closes the side menu');
+      edge();
+      H.swipe(grid, 250, cy, 100, cy, 120);
+      T.eq(D.state(), null, 'swipe left closes the calendar list');
+      edge();
+      H.nativeSend({ t: 'back', id: 2 });
+      H.nativeSend({ t: 'back', id: 3 });
+      T.eq(H.postsOf('back.result').map((r) => r.handled), [true, true, false], 'Back closes the calendar list, then is unhandled');
+      T.eq(H.nav, [], 'still no navigation');
+    },
+  });
+
+  H.add('drawers: toolbar button, taps behind the drawer only close it', {
+    async run(T, VAU) {
+      H.buildHome();
+      const D = VAU.api.drawers;
+      await T.until(() => document.getElementById('vau-cal-button'));
+      const button = document.getElementById('vau-cal-button');
+      T.ok(button && button.parentNode.matches('.weekly-calendar-toolbar-navigation'), 'button in the toolbar');
+      T.eq(button.getAttribute('aria-label'), 'Calendars', 'labelled');
+      button.click();
+      T.eq([D.state(), button.getAttribute('aria-expanded')], ['calendars', 'true'], 'button opens the calendar list');
+      const grid = document.querySelector('.rbc-time-content');
+      let seen = 0;
+      for (const type of ['mousedown', 'click']) grid.addEventListener(type, () => seen++);
+      for (const type of ['mousedown', 'mouseup', 'click']) grid.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      T.eq(seen, 0, 'the calendar behind never sees the tap');
+      T.eq(D.state(), null, 'and the drawer closes');
+      grid.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      T.eq(seen, 1, 'taps work again once it is closed');
+      D.openMenu();
+      T.eq(D.state(), 'menu', 'openMenu clicks the hamburger');
+      D.openCalendars();
+      T.eq(D.state(), 'calendars', 'opening the calendar list closes the side menu');
+      document.querySelector('.side-panel-container').remove();
+      T.eq(D.advance(), 'menu', 'without the panel, advancing goes to the side menu');
+    },
+  });
+
+  H.add('layout: the side menu scrolls on touch (no hover needed)', {
+    async run(T) {
+      H.buildHome({ sideMenuOpen: true });
+      const bar = document.createElement('div');
+      bar.className = 'menu-bar';
+      bar.style.cssText = 'width:200px;height:100px;overflow-y:hidden';
+      bar.innerHTML = '<div style="height:400px"></div>';
+      document.getElementById('side-menu-bar-container').appendChild(bar);
+      T.eq(getComputedStyle(bar).overflowY, 'auto', 'L10 overflow-y: auto');
+      bar.scrollTop = 120;
+      T.eq(bar.scrollTop, 120, 'content below the fold is reachable');
     },
   });
 

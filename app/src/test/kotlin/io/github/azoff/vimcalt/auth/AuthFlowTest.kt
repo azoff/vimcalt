@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.auth
+package io.github.azoff.vimcalt.auth
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

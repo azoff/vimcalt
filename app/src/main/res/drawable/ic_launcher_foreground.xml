@@ -1,19 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Vimcal's three-wave mark, recoloured Android green on Android navy (unofficial app; see SPEC §11). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- page -->
-    <path
-        android:fillColor="@color/icon_page"
-        android:pathData="M36,32h36a6,6 0,0 1,6 6v32a6,6 0,0 1,-6 6h-36a6,6 0,0 1,-6 -6v-32a6,6 0,0 1,6 -6z" />
-    <!-- header rule and three column dividers -->
-    <path
-        android:fillColor="@color/icon_grid"
-        android:pathData="M30,41h48v2h-48z M41.5,43h1.5v33h-1.5z M53.25,43h1.5v33h-1.5z M65,43h1.5v33h-1.5z" />
-    <!-- the event block, second column -->
-    <path
-        android:fillColor="@color/icon_event"
-        android:pathData="M45,50h6.5a1.5,1.5 0,0 1,1.5 1.5v11a1.5,1.5 0,0 1,-1.5 1.5h-6.5a1.5,1.5 0,0 1,-1.5 -1.5v-11a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path android:pathData="M32.701 40.836C29.901 43.812 28.933 47.98 31.452 51.181C33.212 53.417 36.008 54.363 38.627 53.874C49.279 43.569 59.514 40.223 67.336 39.566C68.546 39.464 69.697 39.427 70.781 39.438C72.925 37.174 75.338 35.153 77.981 33.431L78 33.383C78 33.383 66.587 30.731 55.477 32.314C45.776 33.696 36.205 37.112 32.701 40.836Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="74.980" android:startY="37.183"
+                android:endX="20.926" android:endY="60.547">
+                    <item android:offset="0.0" android:color="#FFE0F9EA" />
+                    <item android:offset="0.15" android:color="#FF9AF0C0" />
+                    <item android:offset="0.45" android:color="#FF3DDC84" />
+                    <item android:offset="0.8" android:color="#FF1FAE68" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M40.432 53.856C38.513 56.456 38.478 60.109 40.574 62.772C42.419 65.117 45.405 66.043 48.131 65.383C50.283 62.689 52.735 60.296 55.332 58.49C57.306 57.118 59.382 56.072 61.486 55.5C63.081 50.155 65.779 45.229 69.353 41.028C69.455 40.909 69.557 40.79 69.66 40.672C68.946 40.687 68.205 40.725 67.44 40.789C60.134 41.403 50.536 44.452 40.432 53.856Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="74.980" android:startY="37.183"
+                android:endX="20.926" android:endY="60.547">
+                    <item android:offset="0.0" android:color="#FFE0F9EA" />
+                    <item android:offset="0.15" android:color="#FF9AF0C0" />
+                    <item android:offset="0.45" android:color="#FF3DDC84" />
+                    <item android:offset="0.8" android:color="#FF1FAE68" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M49.028 66.232C48.879 66.5 48.744 66.78 48.627 67.073C47.107 70.849 48.944 75.139 52.73 76.655C53.983 77.156 55.292 77.292 56.538 77.111C57.785 76.936 59.004 76.441 60.066 75.609C60.287 75.436 60.496 75.253 60.692 75.061C60.516 74.22 60.366 73.368 60.242 72.506C59.472 67.129 59.815 61.849 61.096 56.898C59.4 57.453 57.699 58.341 56.036 59.497C53.523 61.245 51.131 63.583 49.028 66.232Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="74.980" android:startY="37.183"
+                android:endX="20.926" android:endY="60.547">
+                    <item android:offset="0.0" android:color="#FFE0F9EA" />
+                    <item android:offset="0.15" android:color="#FF9AF0C0" />
+                    <item android:offset="0.45" android:color="#FF3DDC84" />
+                    <item android:offset="0.8" android:color="#FF1FAE68" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

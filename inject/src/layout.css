@@ -1,4 +1,4 @@
-/* vimcal-android-unofficial phone layout. Everything is scoped to Vimcal's own mobile mode
+/* Vimcalt phone layout. Everything is scoped to Vimcal's own mobile mode
  * (#layout.app-wrapper-mobile, innerWidth <= 600) so it is inert on wider screens. [fragile] */
 
 /* L1: the left calendar-list panel must not push the grid off-screen */
@@ -25,7 +25,8 @@ html, body { overscroll-behavior: none; }
   min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
 }
 
-/* L6: fit the toolbar into ~412 px: menu | title (shrinks) | Today | < > | view | search | avatar */
+/* L6: fit the toolbar into ~412 px:
+   menu | title (shrinks) | Today | < > | calendars | view | search | avatar */
 #layout.app-wrapper-mobile .side-bar-menu-in-weekly-toolbar { flex: 1 1 auto; min-width: 0; }
 #layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar { flex: none; min-width: 44px; }
 #layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar > .ml-3 { margin-left: 0; }
@@ -37,7 +38,7 @@ html, body { overscroll-behavior: none; }
 #layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper { flex: none; margin-left: 2px; gap: 0; }
 #layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper > button { min-width: 32px; }
 #layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation { flex: none; margin-right: 6px; }
-#layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation span.clickable-icon { min-width: 40px; }
+#layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation span.clickable-icon { min-width: 36px; }
 #layout.app-wrapper-mobile #view-accounts-button { margin-left: 2px; }
 #layout.app-wrapper-mobile #view-accounts-button .profile-picture-circle { margin-right: 0; }
 
@@ -63,3 +64,38 @@ body:has(#layout.app-wrapper-mobile) [class*="_disappearing-notification-message
   position: absolute; inset: 0; width: 100% !important; min-width: 0 !important; max-width: none !important; z-index: 1;
   overflow-y: auto; overscroll-behavior: contain;
 }
+
+/* L10: Vimcal lets these containers scroll only while hovered (overflow-y: hidden, then
+   :hover { overflow-y: auto }). There is no hover on touch, so e.g. the side menu could not be
+   scrolled at all. Let them scroll always. */
+#layout.app-wrapper-mobile .menu-bar,
+#layout.app-wrapper-mobile .menu-bar-agenda-style,
+#layout.app-wrapper-mobile .hoverable-overflow-y-container,
+#layout.app-wrapper-mobile .auto-hide-scrollbar,
+#layout.app-wrapper-mobile .event-form-wrapper-underneath-title,
+#layout.app-wrapper-mobile .event-form-full-screen-modal-wrapper .event-form-full-screen-modal-content,
+#layout.app-wrapper-mobile .select-availability-day-slots-container,
+#layout.app-wrapper-mobile .availability-time-slot-container,
+#layout.app-wrapper-mobile .create-availability-container,
+#layout.app-wrapper-mobile .shortcuts-legend-container {
+  overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+/* The side menu is never wider than the screen. */
+#layout.app-wrapper-mobile .menu-bar { max-width: 100vw; touch-action: pan-y; }
+
+/* L11: the calendar-list panel (hidden by L1) as an overlay drawer, shown while 35-drawers sets
+   html.vau-cal-open. The huge shadow is the scrim; taps on it are caught in JS. */
+html.vau-cal-open #layout.app-wrapper-mobile .calendar-home-view > .side-panel-container {
+  display: block !important; position: fixed; left: 0; top: 0; height: 100dvh; z-index: 4;
+  width: 256px !important; min-width: 0 !important; max-width: 100vw !important;
+  background-color: inherit; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .4);
+  animation: vau-drawer-in .16s ease-out;
+}
+html.vau-cal-open #layout.app-wrapper-mobile .calendar-home-view > .side-panel-container .render-agenda-content {
+  overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+@keyframes vau-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+
+/* L12: horizontal swipes on the grid belong to 36-gestures; the browser keeps vertical panning. */
+#layout.app-wrapper-mobile .rbc-time-view,
+#layout.app-wrapper-mobile .rbc-month-view { touch-action: pan-y; }

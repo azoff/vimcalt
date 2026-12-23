@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "vimcal-android-unofficial"
+rootProject.name = "vimcalt"
 include(":app")

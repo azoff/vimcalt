@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial
+package io.github.azoff.vimcalt
 
 import android.util.Log
 

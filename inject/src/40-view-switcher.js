@@ -17,8 +17,8 @@ VAU.define('view-switcher', function () {
 
   VAU.addStyle(
     [
-      '#vau-view-button{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:44px;height:44px;',
-      'margin:0;padding:0 2px;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;',
+      '#vau-view-button{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:40px;height:44px;',
+      'margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;',
       'font-weight:500;cursor:pointer;-webkit-tap-highlight-color:transparent;flex:none;white-space:nowrap}',
       '#vau-view-button>span{border:1px solid currentColor;border-radius:6px;padding:3px 6px;opacity:.85}',
       '#vau-view-sheet{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;',

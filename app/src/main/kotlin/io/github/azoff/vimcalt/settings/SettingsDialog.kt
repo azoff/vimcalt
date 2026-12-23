@@ -1,12 +1,12 @@
-package io.github.azoff.vimcalunofficial.settings
+package io.github.azoff.vimcalt.settings
 
 import android.app.Activity
 import android.app.AlertDialog
-import io.github.azoff.vimcalunofficial.BuildConfig
-import io.github.azoff.vimcalunofficial.R
-import io.github.azoff.vimcalunofficial.auth.AuthController
-import io.github.azoff.vimcalunofficial.auth.AuthMethod
-import io.github.azoff.vimcalunofficial.update.ActiveBundle
+import io.github.azoff.vimcalt.BuildConfig
+import io.github.azoff.vimcalt.R
+import io.github.azoff.vimcalt.auth.AuthController
+import io.github.azoff.vimcalt.auth.AuthMethod
+import io.github.azoff.vimcalt.update.ActiveBundle
 
 /**
  * The one native settings dialog (SPEC §3.1). M1 contents: sign-in method (A/B) with the

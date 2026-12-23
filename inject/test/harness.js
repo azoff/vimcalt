@@ -56,17 +56,54 @@
       '<div class="App"><div id="layout" class="app-wrapper-mobile monthly-calendar-calendar-list-on-left-hand-side">' +
       '<div class="calendar-home-view-wrapper" style="position:absolute;inset:0;overflow:hidden">' +
       '<div class="calendar-home-view" style="display:flex">' +
-      '<div class="side-panel-container" style="width:256px;flex:none"></div>' +
+      '<div class="side-panel-container" style="width:256px;flex:none"><div class="render-agenda-content"></div></div>' +
       '<div id="main-calendar-id" style="width:600px;min-width:600px"><div class="rbc-calendar">' +
-      '<div class="weekly-tool-bar"><div class="side-bar-menu-icon-weekly-toolbar"></div>' +
+      '<div class="weekly-tool-bar"><div class="side-bar-menu-icon-weekly-toolbar"><div class="ml-3"><svg></svg></div></div>' +
+      '<div class="main-calendar-tool-bar-navigation-wrapper"><button></button><button></button></div>' +
       '<div class="weekly-calendar-toolbar-navigation"><span class="clickable-icon"></span><div id="view-accounts-button"></div></div></div>' +
-      '<div class="rbc-time-view"><div class="rbc-time-header"></div><div class="rbc-time-content"></div></div>' +
+      '<div class="rbc-time-view"><div class="rbc-time-header"></div><div class="rbc-time-content" style="height:300px"></div></div>' +
       '</div></div>' +
       '<div id="side-menu-bar-container"' + (o.sideMenuOpen ? ' class="side-menu-bar-on-calendar-home-view"' : '') + '></div>' +
       '<div id="event-panel-wrapper"></div>' +
       '</div></div></div></div>';
     document.body.appendChild(root);
+    // Stand-ins for Vimcal's behaviour: the hamburger opens the side menu, Escape closes it,
+    // the toolbar arrows are counted in H.nav.
+    H.nav = [];
+    const menu = root.querySelector('#side-menu-bar-container');
+    root.querySelector('.side-bar-menu-icon-weekly-toolbar > .ml-3').addEventListener('click', () => {
+      menu.className = 'side-menu-bar-on-calendar-home-view';
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') menu.className = '';
+    });
+    root.querySelectorAll('.main-calendar-tool-bar-navigation-wrapper > button').forEach((b, i) => {
+      b.addEventListener('click', () => H.nav.push(i === 0 ? 'prev' : 'next'));
+    });
     return root;
+  };
+
+  /* ------------------------------------------------ synthetic touches */
+  function touchEvent(type, target, x, y, t, ended) {
+    const ev = new Event(type, { bubbles: true, cancelable: true, composed: true });
+    const pt = { identifier: 1, target, clientX: x, clientY: y };
+    Object.defineProperty(ev, 'touches', { value: ended ? [] : [pt] });
+    Object.defineProperty(ev, 'changedTouches', { value: [pt] });
+    Object.defineProperty(ev, 'timeStamp', { value: t });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+  /** One-finger touch from (x1, y1) to (x2, y2) on `target` lasting `ms` (after resting `holdMs`).
+   * Timestamps are synthetic, so nothing waits. Returns true if any event was cancelled. */
+  H.swipe = function (target, x1, y1, x2, y2, ms, holdMs) {
+    const t0 = 1000;
+    const start = t0 + (holdMs || 0);
+    const events = [touchEvent('touchstart', target, x1, y1, t0)];
+    for (let i = 1; i <= 8; i++) {
+      events.push(touchEvent('touchmove', target, x1 + ((x2 - x1) * i) / 8, y1 + ((y2 - y1) * i) / 8, start + (ms * i) / 8));
+    }
+    events.push(touchEvent('touchend', target, x2, y2, start + ms, true));
+    return events.some((e) => e.defaultPrevented);
   };
 
   /* ------------------------------------------------ assertions */

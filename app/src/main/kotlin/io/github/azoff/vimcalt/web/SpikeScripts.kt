@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
 /**
  * M0 sign-in spike (SPEC §13): hard-coded, minimal inline versions of `route-guard` (§5.1)

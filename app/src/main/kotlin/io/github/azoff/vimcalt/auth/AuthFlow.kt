@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.auth
+package io.github.azoff.vimcalt.auth
 
 /** Sign-in method (SPEC §6.2 / §6.3). Method C is out of scope (§14). */
 enum class AuthMethod(val key: String) {

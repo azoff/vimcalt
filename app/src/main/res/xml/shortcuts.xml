@@ -6,8 +6,8 @@
         android:icon="@drawable/ic_shortcut_settings"
         android:shortcutShortLabel="@string/shortcut_settings">
         <intent
-            android:action="io.github.azoff.vimcalunofficial.action.SETTINGS"
-            android:targetPackage="io.github.azoff.vimcalunofficial"
-            android:targetClass="io.github.azoff.vimcalunofficial.MainActivity" />
+            android:action="io.github.azoff.vimcalt.action.SETTINGS"
+            android:targetPackage="io.github.azoff.vimcalt"
+            android:targetClass="io.github.azoff.vimcalt.MainActivity" />
     </shortcut>
 </shortcuts>

@@ -159,6 +159,44 @@ VAU.addStyle = function (css, id) {
   return style;
 };
 
+/** Keep our element `el` inside the first element matching `hostSelector` (React re-renders drop
+ * foreign nodes); `place(host, el)` inserts it. Cheap: one observer plus a 2 s safety poll. */
+VAU.keepIn = function (el, hostSelector, place) {
+  const ensure = () => {
+    const host = document.querySelector(hostSelector);
+    if (host && el.parentNode !== host) place(host, el);
+  };
+  let scheduled = false;
+  VAU.onDomReady(() => {
+    ensure();
+    setInterval(() => {
+      if (!el.isConnected) ensure();
+    }, 2000);
+    new MutationObserver(() => {
+      if (scheduled || (el.isConnected && el.parentNode && el.parentNode.matches(hostSelector))) return;
+      scheduled = true;
+      // setTimeout, not requestAnimationFrame: rAF stalls while the WebView is hidden.
+      setTimeout(() => {
+        scheduled = false;
+        ensure();
+      }, 50);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+};
+
+/** Send Escape to the page (Vimcal closes its top-most panel/modal/menu on it). */
+VAU.pressEscape = function () {
+  const init = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, composed: true };
+  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  for (const type of ['keydown', 'keyup']) {
+    const ev = new KeyboardEvent(type, init);
+    for (const [k, v] of [['keyCode', 27], ['which', 27]]) {
+      if (ev[k] !== v) Object.defineProperty(ev, k, { get: () => v });
+    }
+    target.dispatchEvent(ev);
+  }
+};
+
 /* ------------------------------------------------------------------ routes */
 
 const routeListeners = [];

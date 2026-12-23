@@ -9,7 +9,8 @@
  * State: localStorage["vau:localSettings"] = {overrides: {key: value}, account: {key: value}}. */
 VAU.define('local-settings', function () {
   const STATE_KEY = 'vau:localSettings';
-  const DEFAULT_KEYS = ['calendar_view', 'calendar_list_on_left', 'hide_weekends', 'zoomed_in_percent', 'layout'];
+  // local_time_zone: Vimcal PATCHes the browser's zone on every load; the phone must not move the account's.
+  const DEFAULT_KEYS = ['calendar_view', 'calendar_list_on_left', 'hide_weekends', 'zoomed_in_percent', 'layout', 'local_time_zone'];
   // Owner decision (SPEC §14.3): the phone starts in day view.
   const FIRST_RUN_OVERRIDES = { calendar_list_on_left: false, calendar_view: 'day' };
   const API = /^https:\/\/prod\.vimcal\.com\/app\//;

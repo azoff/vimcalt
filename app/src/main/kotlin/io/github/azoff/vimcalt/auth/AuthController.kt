@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.auth
+package io.github.azoff.vimcalt.auth
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -8,9 +8,9 @@ import android.content.pm.verify.domain.DomainVerificationUserState
 import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
-import io.github.azoff.vimcalunofficial.VauLog
-import io.github.azoff.vimcalunofficial.settings.ShellPrefs
-import io.github.azoff.vimcalunofficial.web.NavigationPolicy
+import io.github.azoff.vimcalt.VauLog
+import io.github.azoff.vimcalt.settings.ShellPrefs
+import io.github.azoff.vimcalt.web.NavigationPolicy
 
 /**
  * Sign-in (SPEC §6): opens the provider's authorize URL in a Custom Tab, captures the code on

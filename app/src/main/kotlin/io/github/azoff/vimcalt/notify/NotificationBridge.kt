@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.notify
+package io.github.azoff.vimcalt.notify
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -13,8 +13,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
-import io.github.azoff.vimcalunofficial.MainActivity
-import io.github.azoff.vimcalunofficial.R
+import io.github.azoff.vimcalt.MainActivity
+import io.github.azoff.vimcalt.R
 
 /**
  * Notification shim's native side (SPEC §7). Text is displayed and discarded: never stored
@@ -87,7 +87,7 @@ class NotificationBridge(private val context: Context) {
 
     companion object {
         const val CHANNEL_ID = "reminders"
-        const val ACTION_NOTIFICATION_TAP = "io.github.azoff.vimcalunofficial.action.NOTIFICATION_TAP"
+        const val ACTION_NOTIFICATION_TAP = "io.github.azoff.vimcalt.action.NOTIFICATION_TAP"
         const val EXTRA_NID = "nid"
         const val EXTRA_PAGE_GENERATION = "pageGeneration"
         private const val KEY_ASKED = "permissionAsked"

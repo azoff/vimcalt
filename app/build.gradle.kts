@@ -54,7 +54,7 @@ abstract class PrepareInjectBundle @Inject constructor(
         } else if (allowPlaceholder.get()) {
             logger.warn("w: tools/build-bundle.sh not found; packaging a PLACEHOLDER inject bundle")
             out.writeText(
-                "/* vimcal-android-unofficial inject bundle PLACEHOLDER (minShellApi 1) */\n" +
+                "/* vimcalt inject bundle PLACEHOLDER (minShellApi 1) */\n" +
                     "/* Not a real bundle: tools/build-bundle.sh was missing at build time. */\n"
             )
         } else {
@@ -82,11 +82,11 @@ val prepareInjectBundle = tasks.register<PrepareInjectBundle>("prepareInjectBund
 }
 
 android {
-    namespace = "io.github.azoff.vimcalunofficial"
+    namespace = "io.github.azoff.vimcalt"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.azoff.vimcalunofficial"
+        applicationId = "io.github.azoff.vimcalt"
         minSdk = 31
         targetSdk = 37
         versionCode = shellVersionCode

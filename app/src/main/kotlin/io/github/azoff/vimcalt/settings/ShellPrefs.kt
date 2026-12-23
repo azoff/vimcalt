@@ -1,12 +1,12 @@
-package io.github.azoff.vimcalunofficial.settings
+package io.github.azoff.vimcalt.settings
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import io.github.azoff.vimcalunofficial.auth.AuthMethod
-import io.github.azoff.vimcalunofficial.auth.PendingAuth
-import io.github.azoff.vimcalunofficial.auth.PendingStore
-import io.github.azoff.vimcalunofficial.auth.Provider
+import io.github.azoff.vimcalt.auth.AuthMethod
+import io.github.azoff.vimcalt.auth.PendingAuth
+import io.github.azoff.vimcalt.auth.PendingStore
+import io.github.azoff.vimcalt.auth.Provider
 
 /** The shell's own small preferences. Never holds codes, cookies or page content. */
 class ShellPrefs(context: Context) : PendingStore {

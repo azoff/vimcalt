@@ -1,11 +1,12 @@
-# Vimcal Android (unofficial) — Specification
+# Vimcalt — an unofficial Android app for Vimcal — Specification
 
-Status: draft v1, written for implementers. Nothing here is built yet.
+Status: draft v1, written for implementers. Project name: **Vimcalt** (repo
+`https://github.com/azoff/vimcalt`, formerly `azoff/vimcal-android-unofficial`).
 
 This project is **not affiliated with, endorsed by, or supported by Vimcal**. It is a thin
 Android shell around the public Vimcal web app (`https://calendar.vimcal.com`) plus a
-client-side script that makes the web app usable on a phone. It ships no Vimcal code, no
-Vimcal artwork, and talks to no server other than Vimcal's own (through the page) and the
+client-side script that makes the web app usable on a phone. It ships no Vimcal code and
+talks to no server other than Vimcal's own (through the page) and the
 GitHub Releases API (for updates).
 
 Conventions used below:
@@ -190,8 +191,13 @@ constants and are more stable than minified symbol names, but all are **[fragile
 - Dependencies: `androidx.core`, `androidx.appcompat` (or plain platform Activity if it
   suffices), `androidx.webkit`, `androidx.browser`. No networking, JSON, DI or analytics
   libraries: `HttpURLConnection` + `org.json` are enough.
-- Application id: `io.github.azoff.vimcalunofficial`. Launcher label: `Vimcal Unofficial`
-  (owner to confirm, §14).
+- Application id and Kotlin package: `io.github.azoff.vimcalt`. Launcher label: `Vimcalt`
+  (§14). (Renamed from `io.github.azoff.vimcalunofficial`; Android treats that as a different
+  app, so an old install must be uninstalled.) The bridge name `VauNative`, the `vau.*` intent
+  extras and the `Vau` log tag keep their old names on purpose: the bundle depends on them.
+  The shell accepts a bundle whose first line starts with either `/* vimcalt inject bundle v<N>`
+  or the older `/* vimcal-android-unofficial inject bundle v<N>` (§5), so the bundle header can
+  be renamed independently.
 - One process, one Activity (`launchMode="singleTask"`, portrait-locked when smallest width
   < 600 dp), `android:windowSoftInputMode="adjustResize"`.
 
@@ -205,7 +211,7 @@ WebView configuration:
 | `setSupportMultipleWindows` | true + `onCreateWindow` | catch `window.open(_blank)` and route externally |
 | `mediaPlaybackRequiresUserGesture` | default | |
 | Algorithmic darkening | off | the page has its own dark theme |
-| User agent | default WebView UA + ` VimcalUnofficial/<versionName>` | honest identification; must never contain `" electron/"` |
+| User agent | default WebView UA + ` Vimcalt/<versionName>` | honest identification; must never contain `" electron/"` |
 | Safe browsing | default (on) | |
 | File chooser | implement `onShowFileChooser` | attachments |
 | Debugging | `setWebContentsDebuggingEnabled(BuildConfig.DEBUG)` | `chrome://inspect` in dev |
@@ -268,6 +274,22 @@ Navigation policy (`shouldOverrideUrlLoading`, main frame):
 
 Back button: send `back` to JS; if not handled (no panel/modal to close), `moveTaskToBack(true)`.
 Do not walk WebView history (the SPA's history contains login/redirect entries).
+
+Left-edge swipe band: the bundle opens menus with a swipe in from the left edge, which is also
+where Android's back gesture starts. The shell takes one strip of the left edge away from the
+system with `View.setSystemGestureExclusionRects` on the WebView (`web/EdgeSwipeZone.kt`,
+re-applied whenever the WebView changes size). Android honours at most 200 dp of excluded
+height per edge, so the band is:
+
+| Constant (`EdgeSwipeZone`) | Value | Meaning |
+|---|---|---|
+| `LEFT_EDGE_WIDTH_DP` | 24 | from the WebView's left edge (CSS px = dp in the WebView) |
+| `LEFT_EDGE_HEIGHT_DP` | 200 | the system maximum |
+| position | vertically centred in the WebView | top = (WebView height − 200 dp) / 2; full height if the WebView is shorter |
+
+The JS swipe detector must start only inside the same band (in CSS px:
+`x < 24`, `|y − innerHeight/2| < 100`); outside it the left edge stays the system back gesture.
+If either side changes the band, change both and this table.
 
 Native UI beyond the WebView: an overflow entry point (long-press on the system back gesture
 is not available; use a small "⋮" item injected into Vimcal's side menu by the bundle, which
@@ -332,7 +354,7 @@ One file, `inject.js`, wrapped in an IIFE, idempotent (`if (window.__vau) return
 document start in the top frame of `https://calendar.vimcal.com` only. Layout:
 
 ```js
-/* vimcal-android-unofficial inject bundle v<N> (minShellApi <M>) */
+/* vimcalt inject bundle v<N> (minShellApi <M>) */
 (function () {
   'use strict';
   if (window.__vau || location.origin !== 'https://calendar.vimcal.com' || window.top !== window) return;
@@ -373,7 +395,9 @@ choices never override the phone's.
 State: `localStorage["vau:localSettings"] = { overrides: {key: value}, account: {key: value} }`.
 
 Local-only keys (configurable list, default):
-`calendar_view`, `calendar_list_on_left`, `hide_weekends`, `zoomed_in_percent`, `layout`.
+`calendar_view`, `calendar_list_on_left`, `hide_weekends`, `zoomed_in_percent`, `layout`,
+`local_time_zone` (Vimcal PATCHes the browser's time zone on every load; from the phone that
+must not change the account).
 
 Default overrides on first run: `{ calendar_list_on_left: false }` only. Other keys inherit
 the account value until the user changes them on the phone (owner may prefer a default
@@ -453,6 +477,11 @@ Structural map the rules rely on (mobile mode, `/home`):
       #event-panel-wrapper(.event-panel-on)  full-width event/details panel
 ```
 
+Later rules (see `inject/src/layout.css` for all of them): L6 toolbar fit, L7 event pop-up,
+L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:hover` (side
+menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
+drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b).
+
 Notes for the implementer:
 
 - L1 is belt-and-braces: with `local-settings` forcing `calendar_list_on_left: false`, Vimcal
@@ -480,8 +509,48 @@ Applying a choice, in order of preference:
    view-change path, whose PATCH is captured by `local-settings`. To be confirmed in M2.
 2. Fallback: write `overrides.calendar_view`, patch `master-account-storage`, `location.reload()`.
 
-Stretch (not required for v1): horizontal swipe on `.rbc-time-content` for previous/next
-period via the page's navigation hotkeys (to be identified during prototyping).
+Swipe navigation is in §5.4b.
+
+### 5.4a `drawers` — the two left-hand menus [fragile]
+
+- **Calendar list**: Vimcal's `.calendar-home-view > .side-panel-container` (mini month,
+  agenda, calendar list). It is always rendered; L1 hides it. While `html.vau-cal-open` is
+  set, L11 shows it as a fixed overlay drawer (256 px wide, full height, own scrolling, a
+  box-shadow scrim). Opened by the toolbar button `#vau-cal-button` (in
+  `.weekly-calendar-toolbar-navigation`) or an edge swipe. While it is open, taps on the
+  calendar behind it are stopped in a window capture listener and only close the drawer. It
+  also closes on a mini-month date tap, when a tap inside it opens a panel/pop-up, and on
+  leaving `/home`.
+- **Side menu**: Vimcal's own `#side-menu-bar-container`. Opened by dispatching a click on the
+  hamburger's inner node (the handler is on `.side-bar-menu-icon-weekly-toolbar > div`, not on
+  the wrapper), closed with Escape. L10 makes it scroll: Vimcal only sets `overflow-y: auto`
+  on `.menu-bar:hover`, which never happens on touch.
+- Only one is open at a time. Back closes: panels/modals first, then the calendar list, then
+  the side menu.
+
+### 5.4b `gestures` — swipes [fragile]
+
+| Where | Swipe | Result |
+|---|---|---|
+| calendar grid (`.rbc-time-view`, `.rbc-month-view`), nothing open | left / right | next / previous period: a click on Vimcal's toolbar arrows (`.main-calendar-tool-bar-navigation-wrapper > button`, [0] = previous, [1] = next), so it follows whatever view is showing |
+| left-edge band, nothing open | right | calendar list; ≥ 55 % of the width in one go: side menu |
+| left-edge band, calendar list open (or anywhere on the drawer) | right | side menu |
+| anywhere, a drawer open | left | close it |
+| left-edge band, a panel/pop-up/modal/sheet open | right | Back |
+
+The left-edge band is the strip the shell excludes from Android's back gesture (§3.1): a touch
+starts an edge swipe only if `x < 24` and `|y − innerHeight/2| < 100` (CSS px). Left-edge
+touches outside the band that reach the page (3-button navigation, desktop) are ordinary
+grid swipes.
+
+Recognition (pure functions in `VAU.gesture`, constants in `VAU.gesture.DEFAULTS`,
+overridable through `vau:config.gestures`): one finger only; the direction is locked once,
+after 10 px of travel — horizontal if `|dx| ≥ 1.5·|dy|`, else vertical and ignored; if no
+direction shows within 220 ms of touch-down the touch is ignored (long-press: Vimcal's
+create/drag/resize); at lift-off a horizontal touch counts if `|dx| ≥ 56 px`, or
+`≥ 28 px` at `≥ 0.5 px/ms`, and still `|dx| ≥ 1.5·|dy|`. Touches starting in a text field or
+in a sideways-scrolling element are ignored. All listeners are passive and nothing is ever
+cancelled; L12 (`touch-action: pan-y` on the grid) leaves vertical panning to the browser.
 
 ### 5.5 `notifications` — Notification API shim
 
@@ -705,7 +774,7 @@ Options considered:
 
 | Asset | Content |
 |---|---|
-| `vimcal-unofficial-<MAJOR>.<MINOR>.apk` | signed release APK (embeds this release's bundle) |
+| `vimcalt-<MAJOR>.<MINOR>.apk` | signed release APK (embeds this release's bundle) |
 | `inject.js` | the inject bundle |
 | `manifest.json` | see below |
 | `manifest.json.sig` | base64 RSA-SHA256 signature of the exact `manifest.json` bytes, made with the APK signing key |
@@ -715,7 +784,7 @@ Options considered:
   "schema": 1,
   "tag": "v1.2.17",
   "apk":    { "versionCode": 1002, "versionName": "1.2", "shellApi": 1,
-              "asset": "vimcal-unofficial-1.2.apk", "size": 1234567, "sha256": "<hex>" },
+              "asset": "vimcalt-1.2.apk", "size": 1234567, "sha256": "<hex>" },
   "bundle": { "version": 17, "minShellApi": 1,
               "asset": "inject.js", "size": 23456, "sha256": "<hex>" }
 }
@@ -725,7 +794,7 @@ Options considered:
 
 - When: on cold start if the last successful check is older than 12 h, and on "Check for
   updates". Never blocks startup; failures are silent (logged in debug).
-- `GET https://api.github.com/repos/azoff/vimcal-android-unofficial/releases/latest` with
+- `GET https://api.github.com/repos/azoff/vimcalt/releases/latest` with
   `Accept: application/vnd.github+json`, a generic `User-Agent`, and `If-None-Match` with the
   stored ETag (a 304 does not count against the unauthenticated rate limit). No token.
 - From the release JSON take `html_url` and the `browser_download_url` of `manifest.json` and
@@ -791,7 +860,7 @@ and no remote configuration of any other kind.
 Target: a desktop Chromium window sized to the phone (about 412×915 CSS px; any width ≤ 600
 keeps Vimcal in mobile mode), signed in to Vimcal, started with `--remote-debugging-port`.
 
-- `tools/build-bundle.sh` → `dist/inject.js` and `dist/vimcal-unofficial.user.js` (same code
+- `tools/build-bundle.sh` → `dist/inject.js` and `dist/vimcalt.user.js` (same code
   with a userscript header: `@match https://calendar.vimcal.com/*`, `@run-at document-start`).
 - `tools/dev-inject.py --port <p>`: finds the Vimcal tab over CDP, calls
   `Page.addScriptToEvaluateOnNewDocument` with mock boot config + `inject/dev/mock-native.js`
@@ -834,7 +903,7 @@ Pin third-party actions by commit SHA. Workflows need no secrets except in `rele
 2. Build bundle; decode the keystore: `echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"`.
 3. `./gradlew :app:assembleRelease` with signing config from env
    (`SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`); R8 on.
-4. `apksigner verify --print-certs`; rename to `vimcal-unofficial-<ver>.apk`.
+4. `apksigner verify --print-certs`; rename to `vimcalt-<ver>.apk`.
 5. `tools/make-manifest.sh` → `manifest.json`; sign it with the same key
    (export the private key from the keystore to a temp PEM with `keytool`/`openssl`,
    `openssl dgst -sha256 -sign`, base64) → `manifest.json.sig`; shred temp key material.
@@ -846,7 +915,7 @@ signature scheme works):
 
 ```
 keytool -genkeypair -v -keystore release.jks -alias release -keyalg RSA -keysize 4096 \
-  -validity 10000 -dname "CN=vimcal-android-unofficial"
+  -validity 10000 -dname "CN=vimcalt"
 base64 -w0 release.jks   # → SIGNING_KEYSTORE_BASE64
 ```
 
@@ -864,17 +933,17 @@ Fails the build if tracked files contain: an email address whose domain is not
 
 ## 11. Launcher icon and naming
 
-- Original artwork only; do not use or trace Vimcal's logo, wordmark, or its pink/red brand
-  gradient.
-- Concept: a rounded calendar page showing four day columns with one highlighted event
-  block — a literal picture of what the app is for (a narrow multi-day view).
-  Palette: deep indigo background, off-white grid, one amber block.
-- Deliver as an adaptive icon in vector drawables: `ic_launcher_background.xml`,
-  `ic_launcher_foreground.xml` (content inside the 66 dp safe zone of the 108 dp canvas),
-  and a `monochrome` layer for themed icons; the monochrome glyph doubles as the notification
-  small icon. No raster assets needed at `minSdk 31`.
-- Wording everywhere (label, README, About): "Vimcal Unofficial" / "an unofficial Android
-  shell for Vimcal — not affiliated with Vimcal". The word is used only to say what the app
+- Owner decision (revised): the icon is based on Vimcal's own three-wave mark, taken from the
+  vector shapes in Vimcal's public web bundle, with liberties that keep it obviously different
+  from the official icon: the waves are recoloured in Android's green family (`#3DDC84`,
+  light mint to deeper green) instead of Vimcal's pink/magenta gradient, on Android's navy
+  (`#073042`) instead of Vimcal's near-black circle. No wordmark.
+- Delivered as an adaptive icon in vector drawables: `ic_launcher_background.xml` (flat navy),
+  `ic_launcher_foreground.xml` (the waves with a linear gradient, inside the 66 dp safe zone of
+  the 108 dp canvas) and `ic_launcher_monochrome.xml` (flat glyph for themed icons). The same
+  glyph, flat white, is the notification small icon (`ic_notification.xml`). No rasters.
+- Wording everywhere (label, README, About): "Vimcalt" / "an unofficial Android app for
+  Vimcal — not affiliated with Vimcal". The word Vimcal is used only to say what the app
   connects to.
 
 ---
@@ -900,6 +969,11 @@ A static harness page (`inject/test/harness.html`, synthetic DOM mirroring §5.3
   `master_account_settings`; unrelated responses are returned as the same object, unparsed;
   transformer exception → passthrough.
 - `route-guard`: `/mobile-download` → `/home` + `popstate`; loop limit; sign-up email call stubbed.
+- `gestures` (pure): edge band, direction lock, thresholds, tracker, swipe → action table.
+  With the synthetic DOM and synthetic touch events: grid swipes click the toolbar arrows;
+  vertical moves, long-press drags and text fields do not; edge swipe → calendar list → side
+  menu; swipe left and Back close; no touch event is ever cancelled.
+- `drawers`: toolbar button; taps behind the open calendar list never reach the calendar.
 - `notifications`: `permission`, both `requestPermission` forms, `onclick` and
   `addEventListener("click")` both fire on `notify.click`, `close()`.
 - `auth-relay`: rewrites only with boot flag, only matching bodies, at most twice.
@@ -949,14 +1023,17 @@ Checklist (record pass/fail only):
 
 ## 14. Owner decisions
 
-1. Label and id: `Vimcal Unofficial`, `io.github.azoff.vimcalunofficial` (spec default kept).
+1. Label and id: `Vimcalt`, `io.github.azoff.vimcalt` (renamed from `Vimcal Unofficial`,
+   `io.github.azoff.vimcalunofficial`); repo `github.com/azoff/vimcalt`.
 2. Licence: MIT.
 3. Default phone view: **day view** on first run; later changes on the phone stay on the phone.
-4. Phone-local settings: the five listed in §5.2 for now; revisit (e.g. dark mode) in use.
+4. Phone-local settings: the keys listed in §5.2 (the original five plus `local_time_zone`);
+   revisit (e.g. dark mode) in use.
 5. **Method C is out.** Do not build it; skip experiment E6. If methods A and B both fail on the
    device, stop and re-plan with the owner.
 6. Background reminders: rely on the Google/Outlook calendar app when this app is closed for v1;
    pre-scheduling stays an M7 stretch.
-7. User agent: append ` VimcalUnofficial/<version>` (spec default kept).
+7. User agent: append ` Vimcalt/<version>`.
+10. Launcher icon: Vimcal's wave mark recoloured Android green on Android navy (§11).
 8. Method A (catching `vimcal-production://`) is approved as the primary sign-in.
 9. Vimcal's terms of service: the owner reviews them.

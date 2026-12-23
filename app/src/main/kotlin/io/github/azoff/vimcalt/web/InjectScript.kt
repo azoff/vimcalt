@@ -1,4 +1,4 @@
-package io.github.azoff.vimcalunofficial.web
+package io.github.azoff.vimcalt.web
 
 import org.json.JSONObject
 

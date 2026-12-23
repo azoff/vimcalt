@@ -1,5 +1,5 @@
 #!/bin/sh
-# Concatenate inject/src into dist/inject.js (+ dist/vimcal-unofficial.user.js). POSIX sh only.
+# Concatenate inject/src into dist/inject.js (+ dist/vimcalt.user.js). POSIX sh only.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SRC="$ROOT/inject/src"
@@ -20,8 +20,8 @@ css_literal() {
 }
 
 {
-  echo "/* vimcal-android-unofficial inject bundle v$VERSION (minShellApi $MIN_SHELL_API) */"
-  echo "/* Unofficial; not affiliated with Vimcal. https://github.com/azoff/vimcal-android-unofficial */"
+  echo "/* vimcalt inject bundle v$VERSION (minShellApi $MIN_SHELL_API) */"
+  echo "/* Vimcalt: unofficial, not affiliated with Vimcal. https://github.com/azoff/vimcalt */"
   echo "(function () {"
   echo "  'use strict';"
   echo "  if (window.__vau || location.origin !== 'https://calendar.vimcal.com' || window.top !== window) return;"
@@ -42,15 +42,15 @@ mv "$TMP" "$OUT/inject.js"
 
 {
   echo "// ==UserScript=="
-  echo "// @name         Vimcal Unofficial phone fixes"
-  echo "// @namespace    https://github.com/azoff/vimcal-android-unofficial"
+  echo "// @name         Vimcalt phone fixes"
+  echo "// @namespace    https://github.com/azoff/vimcalt"
   echo "// @version      $VERSION"
-  echo "// @description  Unofficial phone layout fixes for Vimcal (not affiliated with Vimcal)"
+  echo "// @description  Vimcalt: unofficial phone fixes for Vimcal (not affiliated with Vimcal)"
   echo "// @match        https://calendar.vimcal.com/*"
   echo "// @run-at       document-start"
   echo "// @grant        none"
   echo "// ==/UserScript=="
   cat "$OUT/inject.js"
-} > "$OUT/vimcal-unofficial.user.js"
+} > "$OUT/vimcalt.user.js"
 
 echo "built $OUT/inject.js (v$VERSION, $(wc -c < "$OUT/inject.js") bytes)"
