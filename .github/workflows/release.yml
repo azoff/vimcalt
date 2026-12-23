@@ -1,4 +1,4 @@
-# Release pipeline (SPEC §10.2, milestone M5). Prepared in M1; not yet exercised.
+# Release pipeline (SPEC §10.2). Push a tag v<shellVersionName>.<inject/VERSION>, e.g. v1.0.4.
 name: Release
 
 on:
@@ -52,7 +52,8 @@ jobs:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
           umask 077
-          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then echo "::error::SIGNING_KEYSTORE_BASE64 is not set"; exit 1; fi
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Build signed release APK
         env:
@@ -65,10 +66,15 @@ jobs:
       - name: Verify APK signature and stage assets
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          echo "APKSIGNER=$apksigner" >> "$GITHUB_ENV"
           mkdir -p out
+          # Fails here if the build was unsigned (app-release-unsigned.apk).
           cp app/build/outputs/apk/release/app-release.apk "out/vimcalt-${{ steps.ver.outputs.shell }}.apk"
           "$apksigner" verify --print-certs "out/vimcalt-${{ steps.ver.outputs.shell }}.apk"
+          # dist/inject.js was last rebuilt by Gradle, so it is byte-identical to the embedded asset.
           cp dist/inject.js out/inject.js
+          head -n1 out/inject.js | grep -q "inject bundle v$(tr -d '[:space:]' < inject/VERSION) " \
+            || { echo "::error::inject.js header does not match inject/VERSION"; exit 1; }
 
       - name: Manifest and signature
         env:
@@ -76,17 +82,11 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          umask 077
-          sh tools/make-manifest.sh "$GITHUB_REF_NAME" "out/vimcalt-${{ steps.ver.outputs.shell }}.apk" out/inject.js > out/manifest.json
-          p12="$RUNNER_TEMP/release.p12"
-          key="$RUNNER_TEMP/release-key.pem"
-          trap 'shred -u "$p12" "$key" 2>/dev/null || rm -f "$p12" "$key"' EXIT
-          keytool -importkeystore -noprompt \
-            -srckeystore "$RUNNER_TEMP/release.jks" -srcstorepass:env SIGNING_KEYSTORE_PASSWORD \
-            -srcalias "$SIGNING_KEY_ALIAS" -srckeypass:env SIGNING_KEY_PASSWORD \
-            -destkeystore "$p12" -deststoretype PKCS12 -deststorepass:env SIGNING_KEY_PASSWORD
-          openssl pkcs12 -in "$p12" -nocerts -nodes -passin env:SIGNING_KEY_PASSWORD -out "$key"
-          openssl dgst -sha256 -sign "$key" out/manifest.json | base64 -w0 > out/manifest.json.sig
+          apk="out/vimcalt-${{ steps.ver.outputs.shell }}.apk"
+          sh tools/make-manifest.sh "$GITHUB_REF_NAME" "$apk" out/inject.js > out/manifest.json
+          # Signs with the same key, verifies the signature and that the APK signer is that key.
+          sh tools/sign-manifest.sh "$RUNNER_TEMP/release.jks" out/manifest.json out/manifest.json.sig "$apk"
+          cat out/manifest.json
 
       - name: Remove keystore
         if: always()

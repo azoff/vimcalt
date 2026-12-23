@@ -792,8 +792,8 @@ Options considered:
 
 ### 8.3 Check
 
-- When: on cold start if the last successful check is older than 12 h, and on "Check for
-  updates". Never blocks startup; failures are silent (logged in debug).
+- When: on cold start if the last successful check is older than 6 h, and on "Check for
+  updates" (settings, or the diagnostics banner's `update.check`). Never blocks startup; failures are silent (logged in debug).
 - `GET https://api.github.com/repos/azoff/vimcalt/releases/latest` with
   `Accept: application/vnd.github+json`, a generic `User-Agent`, and `If-None-Match` with the
   stored ETag (a 304 does not count against the unauthenticated rate limit). No token.
@@ -807,8 +807,10 @@ Options considered:
 
 ```
 if manifest.apk.versionCode > installed versionCode:
-    offer "New app version <versionName>" → [Download] opens the APK asset URL
-    (ACTION_VIEW in the browser; the user installs it; no REQUEST_INSTALL_PACKAGES permission)
+    offer "New app version <versionName>" → [Download and install]: download the APK asset to
+    cacheDir/updates/, check size + sha256 against the signed manifest, hand it to the system
+    installer (FileProvider URI + ACTION_VIEW; REQUEST_INSTALL_PACKAGES — if not yet allowed,
+    send the user to "Install unknown apps" for Vimcalt and continue on return)
     (also offer the JS-only update below if applicable, so fixes are not held hostage)
 if manifest.bundle.version > active bundle version
    and manifest.bundle.minShellApi <= this shell's API:
@@ -904,9 +906,10 @@ Pin third-party actions by commit SHA. Workflows need no secrets except in `rele
 3. `./gradlew :app:assembleRelease` with signing config from env
    (`SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`); R8 on.
 4. `apksigner verify --print-certs`; rename to `vimcalt-<ver>.apk`.
-5. `tools/make-manifest.sh` → `manifest.json`; sign it with the same key
-   (export the private key from the keystore to a temp PEM with `keytool`/`openssl`,
-   `openssl dgst -sha256 -sign`, base64) → `manifest.json.sig`; shred temp key material.
+5. `tools/make-manifest.sh` → `manifest.json`; `tools/sign-manifest.sh` signs it with the same
+   key (keytool → temp PKCS12 → PEM, `openssl dgst -sha256 -sign`, base64) → `manifest.json.sig`,
+   verifies the signature, checks the APK signer certificate is the keystore certificate, and
+   shreds temp key material. RSA keys give SHA256withRSA; EC keys SHA256withECDSA (the app accepts both).
 6. `gh release create "$TAG" --generate-notes` with the four assets (§8.2).
 
 Secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`,

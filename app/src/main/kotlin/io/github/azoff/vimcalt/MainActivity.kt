@@ -19,6 +19,7 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -39,6 +40,9 @@ import io.github.azoff.vimcalt.settings.SettingsDialog
 import io.github.azoff.vimcalt.settings.ShellPrefs
 import io.github.azoff.vimcalt.update.ActiveBundle
 import io.github.azoff.vimcalt.update.BundleStore
+import io.github.azoff.vimcalt.update.UpdateChecker
+import io.github.azoff.vimcalt.update.UpdateFlow
+import io.github.azoff.vimcalt.update.UpdatePolicy
 import io.github.azoff.vimcalt.web.BootConfig
 import io.github.azoff.vimcalt.web.Bridge
 import io.github.azoff.vimcalt.web.BridgeMessage
@@ -55,6 +59,8 @@ class MainActivity : Activity() {
     private lateinit var auth: AuthController
     private lateinit var notifications: NotificationBridge
     private lateinit var bundleStore: BundleStore
+    private lateinit var updateChecker: UpdateChecker
+    private lateinit var updates: UpdateFlow
     private lateinit var bridge: Bridge
     private var webView: WebView? = null
 
@@ -76,6 +82,10 @@ class MainActivity : Activity() {
     private var backPending: Runnable? = null
     private var backSeq = 0
 
+    /** True until the next successful page load has armed the cached-bundle health timer (§8.5). */
+    private var healthArmPending = true
+    private var healthTimer: Runnable? = null
+
     @SuppressLint("SourceLockedOrientationActivity") // phones only (smallest width < 600dp), SPEC §3.1
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +96,13 @@ class MainActivity : Activity() {
         auth = AuthController(this, prefs)
         notifications = NotificationBridge(this)
         bundleStore = BundleStore(this)
+        updateChecker = UpdateChecker(this, bundleStore)
+        updates = UpdateFlow(
+            activity = this,
+            checker = updateChecker,
+            activeBundleVersion = { (activeBundle ?: bundleStore.active()).version },
+            onBundleInstalled = ::onBundleInstalled,
+        )
 
         if (!VimcalWebView.isSupported()) {
             setContentView(TextView(this).apply {
@@ -119,6 +136,15 @@ class MainActivity : Activity() {
 
         installScript(authRelay = false)
         if (!handleIntent(intent, coldStart = true)) wv.loadUrl(HOME_URL)
+
+        // Updates (SPEC §8.3): rate-limited, off the main thread, silent when offline.
+        updateChecker.deleteDownloadedApks()
+        updates.check(manual = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (webView != null) updates.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -134,6 +160,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelHealthTimer()
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -294,7 +321,16 @@ class MainActivity : Activity() {
                 relayLoadStarted = false
                 installScript(authRelay = false)
             }
+            if (NavigationPolicy.isAppUrl(url)) armHealthTimer()
             if (BuildConfig.DEBUG && NavigationPolicy.isAppUrl(url)) logSessionPresence("page finished")
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            // Offline or unreachable: Vimcal never ran, so this start says nothing about the bundle.
+            if (request.isForMainFrame && healthTimer != null) {
+                cancelHealthTimer()
+                healthArmPending = true
+            }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -391,12 +427,15 @@ class MainActivity : Activity() {
     private fun onBridgeMessage(msg: BridgeMessage) {
         val body = msg.body
         when (msg.type) {
-            "ready" -> VauLog.d(
-                "bridge: ready bundleVersion=${body.optInt("bundleVersion")} " +
-                    "modules=${body.optJSONObject("modules")} checks=${body.opt("checks")}"
-            )
-            // Diagnostics banner "Check" button. The update checker arrives in M6; until then this is a no-op.
-            "update.check" -> VauLog.d("bridge: update.check requested (update checker not built yet, M6)")
+            "ready" -> {
+                VauLog.d(
+                    "bridge: ready bundleVersion=${body.optInt("bundleVersion")} " +
+                        "modules=${body.optJSONObject("modules")} checks=${body.opt("checks")}"
+                )
+                onBundleReady(body.optInt("bundleVersion", -1))
+            }
+            // Diagnostics banner "Check" button.
+            "update.check" -> updates.check(manual = true)
             "log" -> VauLog.d("page[${body.optString("level", "info")}]: ${body.optString("msg").take(500)}")
             "notify.show" -> notifications.show(
                 nid = body.optInt("nid", -1),
@@ -497,6 +536,82 @@ class MainActivity : Activity() {
             auth = auth,
             bundle = { activeBundle ?: bundleStore.active() },
             clearSiteData = ::clearSiteData,
+            checkForUpdates = { updates.check(manual = true) },
+            resettableTo = {
+                if (activeBundle?.source == BundleStore.SOURCE_CACHED) bundleStore.embedded().version else null
+            },
+            resetBundle = ::resetBundleToEmbedded,
+        ).show()
+    }
+
+    // --- Bundle updates and health (SPEC §8.4-8.5) -------------------------------------------
+
+    private fun onBundleInstalled(reloadNow: Boolean) {
+        installScript(authRelay = relayUrl != null)
+        if (reloadNow) {
+            cancelHealthTimer()
+            healthArmPending = true
+            webView?.reload()
+        } else {
+            // The next page load is the new bundle's first start.
+            healthArmPending = true
+        }
+    }
+
+    private fun resetBundleToEmbedded() {
+        cancelHealthTimer()
+        bundleStore.clearCache()
+        installScript(authRelay = relayUrl != null)
+        webView?.loadUrl(HOME_URL)
+    }
+
+    /** Arms the `ready` timeout once per start when an unconfirmed cached bundle is active. */
+    private fun armHealthTimer() {
+        if (!healthArmPending || healthTimer != null) return
+        healthArmPending = false
+        if (activeBundle?.source != BundleStore.SOURCE_CACHED) return
+        val record = bundleStore.readRecord() ?: return
+        if (record.confirmed) return
+        val timer = Runnable {
+            healthTimer = null
+            onHealthTimeout()
+        }
+        healthTimer = timer
+        mainHandler.postDelayed(timer, UpdatePolicy.HEALTH_TIMEOUT_MS)
+    }
+
+    private fun cancelHealthTimer() {
+        healthTimer?.let { mainHandler.removeCallbacks(it) }
+        healthTimer = null
+    }
+
+    private fun onBundleReady(version: Int) {
+        if (activeBundle?.source != BundleStore.SOURCE_CACHED) return
+        val record = bundleStore.readRecord() ?: return
+        val next = UpdatePolicy.afterReady(record, version)
+        if (next != record) {
+            bundleStore.writeRecord(next)
+            cancelHealthTimer()
+            VauLog.d("cached bundle v$version confirmed")
+        }
+    }
+
+    private fun onHealthTimeout() {
+        if (activeBundle?.source != BundleStore.SOURCE_CACHED) return
+        val record = bundleStore.readRecord() ?: return
+        val (next, rollback) = UpdatePolicy.afterFailedStart(record)
+        if (!rollback) {
+            VauLog.w("cached bundle v${record.version}: no ready within ${UpdatePolicy.HEALTH_TIMEOUT_MS} ms")
+            bundleStore.writeRecord(next)
+            return
+        }
+        VauLog.w("cached bundle v${record.version} failed twice; rolling back to embedded")
+        updateChecker.skippedBundleVersion = maxOf(updateChecker.skippedBundleVersion, record.version)
+        resetBundleToEmbedded()
+        Toast.makeText(
+            this,
+            getString(R.string.update_rolled_back, record.version, activeBundle?.version ?: 0),
+            Toast.LENGTH_LONG,
         ).show()
     }
 

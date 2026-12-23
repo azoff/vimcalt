@@ -23,4 +23,14 @@ class EdgeSwipeZoneTest {
     @Test fun bandStaysWithinSystemLimit() {
         assertEquals(200, EdgeSwipeZone.LEFT_EDGE_HEIGHT_DP)
     }
+
+    @org.junit.Test
+    fun rightBandMirrorsLeft() {
+        val l = EdgeSwipeZone.leftBand(1080, 2400, 2.625f)!!
+        val r = EdgeSwipeZone.rightBand(1080, 2400, 2.625f)!!
+        org.junit.Assert.assertEquals(1080, r.right)
+        org.junit.Assert.assertEquals(l.right - l.left, r.right - r.left)
+        org.junit.Assert.assertEquals(l.top, r.top)
+        org.junit.Assert.assertEquals(l.bottom, r.bottom)
+    }
 }

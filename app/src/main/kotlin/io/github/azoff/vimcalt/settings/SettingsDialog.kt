@@ -9,15 +9,19 @@ import io.github.azoff.vimcalt.auth.AuthMethod
 import io.github.azoff.vimcalt.update.ActiveBundle
 
 /**
- * The one native settings dialog (SPEC §3.1). M1 contents: sign-in method (A/B) with the
- * method-B link-approval status, bundle info, clear site data, about. Update checks, local view
- * settings and diagnostics are added with their milestones.
+ * The one native settings dialog (SPEC §3.1): sign-in method (A/B) with the method-B
+ * link-approval status, bundle info, check for updates, reset bundle to embedded (when a
+ * downloaded one is active), clear site data, about.
  */
 class SettingsDialog(
     private val activity: Activity,
     private val auth: AuthController,
     private val bundle: () -> ActiveBundle,
     private val clearSiteData: () -> Unit,
+    private val checkForUpdates: () -> Unit,
+    /** Version of the embedded bundle; non-null only when a downloaded bundle is active. */
+    private val resettableTo: () -> Int?,
+    private val resetBundle: () -> Unit,
 ) {
     fun show() {
         val res = activity.resources
@@ -31,24 +35,19 @@ class SettingsDialog(
         } else {
             activity.getString(R.string.settings_bundle, b.version, b.source)
         }
-        val items = arrayOf(
-            activity.getString(R.string.settings_sign_in_method, methodLabel),
-            activity.getString(R.string.settings_link_capture, linkState),
-            bundleLabel,
-            activity.getString(R.string.settings_clear_site_data),
-            activity.getString(R.string.settings_about),
-        )
+        val resetTo = resettableTo()
+        val entries = buildList<Pair<String, () -> Unit>> {
+            add(activity.getString(R.string.settings_sign_in_method, methodLabel) to ::chooseMethod)
+            add(activity.getString(R.string.settings_link_capture, linkState) to { auth.openLinkCaptureSettings() })
+            add(bundleLabel to {})
+            add(activity.getString(R.string.settings_check_updates) to checkForUpdates)
+            if (resetTo != null) add(activity.getString(R.string.settings_reset_bundle, resetTo) to ::confirmReset)
+            add(activity.getString(R.string.settings_clear_site_data) to ::confirmClear)
+            add(activity.getString(R.string.settings_about) to ::about)
+        }
         AlertDialog.Builder(activity)
             .setTitle(res.getString(R.string.settings_title))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> chooseMethod()
-                    1 -> auth.openLinkCaptureSettings()
-                    2 -> Unit
-                    3 -> confirmClear()
-                    4 -> about()
-                }
-            }
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -87,6 +86,15 @@ class SettingsDialog(
             .setTitle(R.string.settings_clear_site_data)
             .setMessage(R.string.settings_clear_site_data_confirm)
             .setPositiveButton(R.string.settings_clear) { _, _ -> clearSiteData() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmReset() {
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.settings_reset_bundle_title)
+            .setMessage(R.string.settings_reset_bundle_confirm)
+            .setPositiveButton(R.string.settings_reset) { _, _ -> resetBundle() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
