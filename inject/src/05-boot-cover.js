@@ -2,7 +2,7 @@
  * own view replacing the account's) and fade it in once the calendar has stopped changing. */
 VAU.define('boot-cover', function () {
   const QUIET_MS = 350; // the calendar must be still this long
-  const MAX_MS = 6000; // never hide longer than this
+  const MAX_MS = 8000; // never hide longer than this (a sign-in round trip included)
   const FADE_MS = 180;
   const ROOT_CLASS = 'vau-booting';
 
@@ -32,9 +32,13 @@ VAU.define('boot-cover', function () {
     VAU.log('info', 'boot-cover: revealed', why);
   }
 
+  // Returning from Google/Microsoft: /login?code=… finishes the sign-in, then goes on to /home.
+  const signingIn = location.pathname === '/login' && /[?&](code|outlook)=/.test(location.search);
+  const SETTLING = ['/', '/home', '/mobile-download'].concat(signingIn ? ['/login'] : []);
+
   // Off the calendar page (e.g. signed out, sent to /login): show it straight away.
   VAU.onRoute((path) => {
-    if (!done && path !== '/' && path !== '/home' && path !== '/mobile-download') reveal('route ' + path);
+    if (!done && SETTLING.indexOf(path) === -1) reveal('route ' + path);
   });
 
   function settle() {
