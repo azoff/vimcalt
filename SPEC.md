@@ -1,0 +1,962 @@
+# Vimcal Android (unofficial) — Specification
+
+Status: draft v1, written for implementers. Nothing here is built yet.
+
+This project is **not affiliated with, endorsed by, or supported by Vimcal**. It is a thin
+Android shell around the public Vimcal web app (`https://calendar.vimcal.com`) plus a
+client-side script that makes the web app usable on a phone. It ships no Vimcal code, no
+Vimcal artwork, and talks to no server other than Vimcal's own (through the page) and the
+GitHub Releases API (for updates).
+
+Conventions used below:
+
+- **[verified]** — observed directly (static analysis of Vimcal's public bundle, or the
+  structural DOM probe in a desktop test browser at phone width).
+- **[fragile]** — depends on Vimcal internals (class names, endpoints, storage keys) that can
+  change in any Vimcal deploy. Every fragile dependency must fail soft (see §5.9).
+- **[device]** — cannot be known without running on a real phone; an experiment is defined in §6.6.
+
+Repository rule: this repo is public. No personal data anywhere — no real emails, names,
+calendar contents, tokens, account ids, or screenshots of a real calendar. Fixtures use
+`user@example.com`, `Example Event`, and synthetic ids. CI enforces a basic check (§10.3).
+
+---
+
+## 1. Goals and non-goals
+
+### Goals
+
+1. A small native Android app (Kotlin, Android System WebView) that shows Vimcal full screen.
+2. An **inject bundle** (one JS file, CSS embedded) that fixes the phone problems:
+   layout/scrolling, sidebar, the "download our mobile app" redirect, and view settings
+   leaking to the account.
+3. Sign-in with Google (and Microsoft) despite Google blocking OAuth in embedded WebViews.
+4. Vimcal's web notifications relayed to Android notifications.
+5. Self-update: JS-only updates applied in-app; APK updates offered as a download.
+6. Works offline-from-GitHub with the bundle it shipped with.
+7. CI builds a signed APK + inject bundle on every tagged release.
+
+### Non-goals (v1)
+
+- No background sync, no widget, no reimplementation of Vimcal features.
+- No Play Store distribution.
+- No Electron (cannot run on Android). No Capacitor/Cordova: they wrap *local* web assets,
+  add a Node toolchain, and use the same System WebView, so they inherit the Google sign-in
+  block without solving it. No GeckoView (tens of MB, and does not remove the block).
+- No Trusted Web Activity: a TWA cannot inject script/CSS, which is the whole point.
+- Tablets/landscape: Vimcal switches to its desktop layout above 600 CSS px (§3.2). v1 locks
+  phones to portrait and does not restyle the desktop layout.
+
+---
+
+## 2. Findings about Vimcal (research summary)
+
+All from Vimcal's public production bundle (`/assets/index-*.js`, ~12 MB, and
+`/assets/index-*.css`), fetched unauthenticated, plus a structural probe (tags, ids, class
+names, box sizes — no text content) of the signed-in app in a 451 px wide desktop window.
+Bundle hashes change on every Vimcal deploy; identifiers below are unminified string
+constants and are more stable than minified symbol names, but all are **[fragile]**.
+
+### 2.1 App shape
+
+- Vite-built React SPA, react-router, Redux plus many zustand `persist` stores in
+  `localStorage`, Dexie (IndexedDB) for events. Calendar grid is `react-big-calendar`
+  (`rbc-*` classes). Scripts are deferred through Cloudflare Rocket Loader.
+- API base: `https://prod.vimcal.com/app/v1/…` and `/app/v2/…`. Realtime: ActionCable at
+  `wss://prod.vimcal.com/cable`.
+- Requests use `fetch` with `credentials: "include"` and headers `X-VIMCAL-USER-EMAIL`,
+  `X-VIMCAL-USER-CLIENT: web`. No `Authorization` header; the bundle never reads
+  `document.cookie`. [verified]
+- The bundle has an Electron mode (`navigator.userAgent` contains `" electron/"`) with a
+  ~60-method `window.vimcal` preload bridge. We do **not** emulate it (§6.3, option D).
+
+### 2.2 Sign-in [verified]
+
+- Google: the page navigates the **same window** (`window.open(url, "_self")`) to
+  `https://accounts.google.com/o/oauth2/auth?…` with `response_type=code`,
+  `access_type=offline`, `prompt=consent select_account`,
+  `redirect_uri=https://calendar.vimcal.com/login`.
+  `state` = `google_login[_account_type_start_<T>_account_type_end][_confirmed_enterprise]_nonce_<32 hex>`.
+- Microsoft: `https://login.microsoftonline.com/common/oauth2/v2.0/authorize`, same shape,
+  state prefix `outlook_login`.
+- Registered redirect paths on `https://calendar.vimcal.com`: `/login` (web),
+  `/welcome` (onboarding), `/magic-link`, and **`/desktop-login`** (used by Vimcal's
+  desktop app).
+- On `/login?code=…&state=…` the page's own JS POSTs
+  `https://prod.vimcal.com/app/v1/google/authenticate` with JSON
+  `{code, redirect_uri, …}` and `credentials: "include"`. The **`redirect_uri` is sent in
+  the request body** and the backend uses it for the token exchange.
+- The response sets the session cookie **on `prod.vimcal.com`**: `jwt` — HttpOnly, Secure,
+  SameSite=None, ~1 year. (`_session_id` has also been seen on that host.) The cookie is set
+  by the API response, not by JS, so whichever browser context makes that POST owns the session.
+  User/profile data then lands in `localStorage` and IndexedDB on `calendar.vimcal.com`.
+- `state` validation: the nonce is stored in the **initiating page's `localStorage`** under
+  `oauthNonce_<32 hex>` (value = timestamp, 1 h expiry). It is only enforced when a user is
+  already signed in (adding another account); a first sign-in from a signed-out state is not
+  blocked by a missing nonce. Consequence: OAuth must be *started from the WebView* so the
+  nonce lives in the WebView's storage. Our design does that.
+- Desktop-app flow: with `redirect_uri=…/desktop-login`, the `/desktop-login` page (running
+  in the user's normal browser) does not exchange the code. It navigates to a custom scheme:
+  `vimcal-production://code=<code>&accountType=<T>&confirmedEnterprise=true&oauthNonce=<hex>`
+  (Microsoft: `outlook=<code>` instead of `code=`; SSO: `sso_login_token=<token>`).
+  Absent parts are omitted. The desktop app then performs the same `google/authenticate`
+  POST with `redirect_uri=https://calendar.vimcal.com/desktop-login`.
+
+### 2.3 "Mobile" detection and why the phone layout looks broken [verified]
+
+- Vimcal ships almost no small-screen CSS. The stylesheet has ~70 `@media` rules; nearly all
+  are `min-width`/`min-height` desktop refinements (600–2400 px). The only narrow ones are
+  for third-party widgets (date picker, rich-text editor `pointer: coarse`).
+- Mobile vs desktop is decided **in JavaScript**: `isMobile()` ⇔ `window.innerWidth <= 600`
+  (width only; user agent is not consulted). It sets Redux `isMobileView`, re-evaluated on
+  `resize`. A second threshold, 1128 px, picks "one-panel" vs "two-panel".
+- When `isMobileView` is true: `#layout` gets class `app-wrapper-mobile` (else
+  `app-wrapper-desktop`, which carries `min-width: 900px`), the right-hand panel is not
+  rendered, the view selector dropdown is not rendered, hover previews are disabled, and the
+  event panel `#event-panel-wrapper` is full-width.
+- **The mobile redirect:** after sign-in, and whenever a signed-in user hits `/login`, if
+  `isMobile()` the router pushes **`/mobile-download`** ("Download Vimcal" page). The login
+  handler also POSTs `app/v2/users/send_post_sign_up_email` when `isMobile()`. `/home` itself
+  does not redirect; once there, the app stays.
+  Verified bypass: `history.replaceState(null, "", "/home")` followed by dispatching a
+  `popstate` event makes the router render `/home`, and it stays there.
+- **The stuck sidebar:** if the account setting `calendar_list_on_left` is on, `#layout` gets
+  class `monthly-calendar-calendar-list-on-left-hand-side` and a 256 px
+  `.side-panel-container` is rendered even in mobile mode. The calendar `#main-calendar-id`
+  is then laid out to the right of it and extends past the viewport, clipped by
+  `.calendar-home-view-wrapper { overflow: hidden }`. That clipping, not scrolling proper, is
+  what reads as "the frame doesn't scroll". In the probe the only real scroll container on
+  `/home` was `.rbc-time-content` (both axes `auto`); `body` is `overflow: hidden`.
+  Verified fix: hiding that side panel and forcing `#main-calendar-id` to `width: 100%`
+  makes the calendar fill the viewport exactly.
+- Vimcal has a local-only "left panel hidden" flag (`settings-storage` →
+  `state.isLeftPanelHidden`, toggled by the `]` hotkey), and a local-only right-panel flag
+  (`hide-right-hand-side-storage` → `state.shouldHideRightHandSide`).
+
+### 2.4 Where view settings live [verified]
+
+- Calendar view (day / 4-day / week / month / rolling 7), hide weekends, zoom, layout and
+  `calendar_list_on_left` are **account settings on the server**: `master_account.settings`
+  with keys `calendar_view` (`"day" | "4_day" | "week" | "month" | "rolling_7_day"`),
+  `hide_weekends`, `zoomed_in_percent`, `layout`, `calendar_list_on_left`, and ~50 others.
+- Every change is written with `PATCH https://prod.vimcal.com/app/v2/settings`, body
+  `{"settings": {<changed keys only>}, "isUpdatingExecutiveProfile": …}`; response
+  `{master_account_settings, settings}`. The UI is updated optimistically before the request.
+- The page gets settings from API responses that contain a `master_account` object (sign-in,
+  `app/v2/users/master_account`) or `master_account_settings`, and caches them in
+  `localStorage["master-account-storage"]` (zustand persist: `{state:{masterAccount:{settings}}, version}`).
+- No settings push over ActionCable was found in the channels inspected (calendar, billing,
+  group links). Not exhaustive — treat as "probably fetch-only", verify in M2.
+- View changes are reachable by hotkey even when the selector is hidden: `D` day, `4` 4-day,
+  `W` week, `M` month, `7` rolling.
+
+### 2.5 Notifications [verified]
+
+- Reminders are computed in the page (timer → query Dexie for events in a window → compare
+  popup reminder minutes to "now" to the minute) and shown with Push.js:
+  `Push.create(title, {body, icon, requireInteraction: true, onClick})`.
+- Push.js uses `new Notification(…)` when `window.Notification` exists, and only falls back
+  to a service worker + `showNotification` when it does not. Vimcal checks
+  `Push.Permission` (i.e. `Notification.permission`) and calls `Notification.requestPermission`.
+- Reminders are also gated on a "tab id" match (`localStorage` `tabID` vs in-memory id), so
+  only one live page fires them. A single WebView satisfies this.
+- Events are in IndexedDB, one Dexie database per signed-in account, table `events`
+  (`user_event_id, calendarId, date, …, event`).
+
+---
+
+## 3. Architecture
+
+```
+┌──────────────────────── Android app (Kotlin, single Activity) ─────────────────────────┐
+│  MainActivity                                                                           │
+│   ├─ WebView (System WebView) ── loads https://calendar.vimcal.com/home                 │
+│   │     ├─ document-start script = boot config + active inject bundle                   │
+│   │     └─ WebMessageListener "VauNative"  (origin-locked JSON bridge)                  │
+│   ├─ NavigationPolicy   (what stays in WebView / goes to auth / goes external)          │
+│   ├─ AuthController     (Custom Tab launch, deep-link capture, resume into WebView)     │
+│   ├─ NotificationBridge (Notification shim ⇄ NotificationManager)                       │
+│   ├─ BundleStore        (embedded asset ⇄ verified cached bundle, rollback)             │
+│   └─ UpdateChecker      (GitHub Releases → manifest → verify → offer)                   │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
+        inject bundle (plain JS, one file): core · bridge · route-guard · local-settings ·
+        layout · view-switcher · notifications · auth-relay · diagnostics
+```
+
+### 3.1 Native shell
+
+- Kotlin, Android Views (no Compose — smaller, nothing to render natively but a WebView and
+  two dialogs). `minSdk 31` (Android 12), `targetSdk` = latest stable at build time.
+- Dependencies: `androidx.core`, `androidx.appcompat` (or plain platform Activity if it
+  suffices), `androidx.webkit`, `androidx.browser`. No networking, JSON, DI or analytics
+  libraries: `HttpURLConnection` + `org.json` are enough.
+- Application id: `io.github.azoff.vimcalunofficial`. Launcher label: `Vimcal Unofficial`
+  (owner to confirm, §14).
+- One process, one Activity (`launchMode="singleTask"`, portrait-locked when smallest width
+  < 600 dp), `android:windowSoftInputMode="adjustResize"`.
+
+WebView configuration:
+
+| Setting | Value | Why |
+|---|---|---|
+| `javaScriptEnabled` | true | SPA |
+| `domStorageEnabled`, `databaseEnabled` | true | localStorage + IndexedDB hold the app state |
+| Cookies | `setAcceptCookie(true)`, `setAcceptThirdPartyCookies(webView, true)`, `flush()` in `onPause` | session cookie lives on `prod.vimcal.com`, set by a cross-origin (same-site) fetch |
+| `setSupportMultipleWindows` | true + `onCreateWindow` | catch `window.open(_blank)` and route externally |
+| `mediaPlaybackRequiresUserGesture` | default | |
+| Algorithmic darkening | off | the page has its own dark theme |
+| User agent | default WebView UA + ` VimcalUnofficial/<versionName>` | honest identification; must never contain `" electron/"` |
+| Safe browsing | default (on) | |
+| File chooser | implement `onShowFileChooser` | attachments |
+| Debugging | `setWebContentsDebuggingEnabled(BuildConfig.DEBUG)` | `chrome://inspect` in dev |
+
+Script injection: `WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("https://calendar.vimcal.com"))`
+(requires `WebViewFeature.DOCUMENT_START_SCRIPT`; if unsupported, show a blocking "update
+Android System WebView" screen rather than racing with `onPageStarted`). The script is
+`bootConfig + "\n" + bundleSource`. The returned `ScriptHandler` is removed and re-added
+whenever the boot config or active bundle changes, before the next `loadUrl`/reload.
+
+Boot config (synchronous, available before any page script):
+
+```js
+window.__VAU_BOOT = {
+  shellApi: 1,               // integer bridge API level of this APK
+  shellVersion: "1.0",
+  bundleVersion: 7,
+  bundleSource: "embedded",  // or "cached"
+  authRelay: null,           // or "desktop" for exactly one page load (§6.2)
+  notificationPermission: "default" // "granted" | "denied"
+};
+```
+
+Bridge: `WebViewCompat.addWebMessageListener(webView, "VauNative", setOf("https://calendar.vimcal.com"), listener)`.
+Do **not** use `addJavascriptInterface` (it is exposed to every frame and origin).
+Messages are JSON strings in both directions:
+
+```
+JS → native:  VauNative.postMessage(JSON.stringify({ t: "<type>", id: <n?>, ...payload }))
+native → JS:  replyProxy.postMessage(JSON.stringify({ t: "<type>", re: <n?>, ...payload }))
+```
+
+Bridge message types (shell API 1):
+
+| `t` (JS → native) | Payload | Reply |
+|---|---|---|
+| `ready` | `{bundleVersion, modules: {name: "ok" \| "off" \| "error"}}` | — (health ping, §8.5) |
+| `notify.show` | `{nid, title, body, tag}` | — |
+| `notify.close` | `{nid}` | — |
+| `notify.requestPermission` | `{}` | `notify.permission {state}` |
+| `open.external` | `{url}` | — |
+| `log` | `{level, msg}` | — (debug builds only) |
+
+| `t` (native → JS) | Payload |
+|---|---|
+| `notify.click` | `{nid}` |
+| `notify.permission` | `{state}` |
+| `back` | `{}` → JS answers `back.result {handled: bool}` |
+| `view.set` | `{view}` (from the native overflow menu, optional) |
+
+Navigation policy (`shouldOverrideUrlLoading`, main frame):
+
+| Target | Action |
+|---|---|
+| `https://calendar.vimcal.com/*` | load in WebView |
+| `https://accounts.google.com/*`, `https://login.microsoftonline.com/*` | hand to `AuthController` (§6) |
+| `vimcal-production:` scheme (if it ever appears in-WebView) | hand to `AuthController` |
+| anything else (`https`, `mailto:`, `tel:`, `geo:`, meeting links) | `ACTION_VIEW` externally; never load in WebView |
+| `onCreateWindow` (target `_blank`) | resolve the URL, apply the same table (default: external) |
+
+Back button: send `back` to JS; if not handled (no panel/modal to close), `moveTaskToBack(true)`.
+Do not walk WebView history (the SPA's history contains login/redirect entries).
+
+Native UI beyond the WebView: an overflow entry point (long-press on the system back gesture
+is not available; use a small "⋮" item injected into Vimcal's side menu by the bundle, which
+posts `open.settings`, **or** a launcher shortcut — pick whichever is simpler, default: app
+shortcut "Settings") opening one settings dialog: sign-in method (§6), local view settings
+on/off, check for updates, bundle version/source, reset bundle to embedded, clear site data
+(sign out everywhere locally), open diagnostics.
+
+### 3.2 Mobile mode invariant
+
+The phone must stay in Vimcal's own mobile mode (`innerWidth <= 600`): it is the closest thing
+to a phone layout Vimcal has. Pixel-class phones report ~412–450 CSS px in portrait.
+The bundle's layout CSS is scoped to `#layout.app-wrapper-mobile` so it is inert otherwise.
+
+---
+
+## 4. Repository layout
+
+```
+/
+├─ SPEC.md
+├─ README.md                     unofficial disclaimer, install, security notes
+├─ LICENSE                       (owner picks; MIT suggested)
+├─ app/                          Android application module
+│  ├─ build.gradle.kts
+│  └─ src/main/
+│     ├─ AndroidManifest.xml
+│     ├─ assets/inject.js        generated at build time from /inject (git-ignored)
+│     ├─ kotlin/…/MainActivity.kt
+│     ├─ kotlin/…/web/{VimcalWebView,NavigationPolicy,Bridge}.kt
+│     ├─ kotlin/…/auth/AuthController.kt
+│     ├─ kotlin/…/notify/NotificationBridge.kt
+│     ├─ kotlin/…/update/{BundleStore,UpdateChecker,ReleaseManifest}.kt
+│     └─ res/                    adaptive icon (vector), strings, themes
+│  └─ src/test/                  JVM unit tests (manifest parsing, version compare, deep-link parsing, URL rewrite)
+├─ inject/
+│  ├─ VERSION                    integer bundle version
+│  ├─ MIN_SHELL_API              integer
+│  ├─ src/00-core.js … 90-diagnostics.js   one module per file (§5)
+│  ├─ src/layout.css             inlined into the bundle as a string
+│  ├─ dev/mock-native.js         desktop stand-in for the bridge
+│  └─ test/                      fixtures + browser-run assertions
+├─ tools/
+│  ├─ build-bundle.sh            concatenates modules → dist/inject.js (+ .user.js)
+│  ├─ make-manifest.sh           writes dist/manifest.json (+ signature)
+│  ├─ dev-inject.py              pushes dist/inject.js into a Chrome via CDP (stdlib only)
+│  ├─ scroll-audit.js            paste-able structural DOM/scroller probe (no text content)
+│  └─ check-no-pii.sh
+├─ version.properties            shellVersionName=1.0, shellApi=1
+├─ gradle/, gradlew, settings.gradle.kts, build.gradle.kts
+└─ .github/workflows/{ci.yml,release.yml}
+```
+
+No Node/npm in the repo. The inject bundle is plain ES2020 (the WebView is evergreen
+Chromium) concatenated by a shell script.
+
+---
+
+## 5. Inject bundle
+
+One file, `inject.js`, wrapped in an IIFE, idempotent (`if (window.__vau) return;`), runs at
+document start in the top frame of `https://calendar.vimcal.com` only. Layout:
+
+```js
+/* vimcal-android-unofficial inject bundle v<N> (minShellApi <M>) */
+(function () {
+  'use strict';
+  if (window.__vau || location.origin !== 'https://calendar.vimcal.com' || window.top !== window) return;
+  const VAU = window.__vau = { version: N, modules: {}, boot: window.__VAU_BOOT || {} };
+  /* 00-core … 90-diagnostics, each: VAU.define('name', function (ctx) { … }) */
+  VAU.start();
+})();
+```
+
+`00-core` provides: `define/start` with per-module `try/catch` (one module failing never
+stops the others; status is reported in `ready`), a tiny settings store
+(`localStorage["vau:config"]`, JSON), `onDomReady`, `onRoute(cb)` (wraps
+`history.pushState/replaceState` and listens to `popstate`), `waitFor(selector, timeoutMs)`
+(MutationObserver), `addStyle(css)`, and the single shared **fetch hook** (wraps
+`window.fetch` once; modules register request/response transformers keyed by URL predicate).
+
+Every module has a kill switch `vau:config.modules.<name> = false` and must be safe to load
+on a desktop browser (feature-detect the bridge; `01-bridge` falls back to `inject/dev/mock-native.js`
+behaviour when `window.VauNative` is absent: log to console, use the real `Notification`).
+
+### 5.1 `route-guard` — escape `/mobile-download` [fragile]
+
+- On every route change and at start: if `location.pathname === "/mobile-download"` →
+  `history.replaceState(null, "", "/home")` then
+  `window.dispatchEvent(new PopStateEvent("popstate", {state: null}))`. [verified]
+- Loop protection: at most 3 corrections per 10 s; after that, stop and show the diagnostics
+  banner (§5.9).
+- Fetch hook: short-circuit `POST …/app/v2/users/send_post_sign_up_email` with a synthetic
+  `200 {}` so signing in on the phone does not trigger Vimcal's "download the desktop app" email.
+- Native side cold-starts at `https://calendar.vimcal.com/home`. If signed out, Vimcal itself
+  redirects to `/login`.
+
+### 5.2 `local-settings` — phone-local view settings [fragile]
+
+Goal: view choices made on the phone never reach the account, and the account's desktop
+choices never override the phone's.
+
+State: `localStorage["vau:localSettings"] = { overrides: {key: value}, account: {key: value} }`.
+
+Local-only keys (configurable list, default):
+`calendar_view`, `calendar_list_on_left`, `hide_weekends`, `zoomed_in_percent`, `layout`.
+
+Default overrides on first run: `{ calendar_list_on_left: false }` only. Other keys inherit
+the account value until the user changes them on the phone (owner may prefer a default
+`calendar_view`, §14).
+
+Mechanics, all through the core fetch hook, matching `https://prod.vimcal.com/app/`:
+
+1. **Outgoing** `PATCH …/app/v2/settings` with a JSON body containing `settings`:
+   - Move every local-only key from `body.settings` into `overrides`.
+   - If `body.settings` is now empty: do not send; resolve with a synthetic
+     `new Response("{}", {status: 200, headers: {"Content-Type": "application/json"}})`.
+     (The page treats a response without `master_account_settings`/`settings` as a no-op; its
+     optimistic UI update has already happened.) [verified by reading the handler]
+   - Otherwise send the reduced body.
+2. **Incoming** JSON responses: cheap pre-filter (body text contains `"master_account"` or
+   `"master_account_settings"`), then parse and, for `obj.master_account.settings` and
+   `obj.master_account_settings` (top level and one level of nesting): record the server's
+   values of local-only keys into `account`, overwrite them with `overrides`, and return a
+   new `Response` with the same status/headers. Leave every other response untouched and
+   unparsed (event payloads are large).
+3. **Boot**: before page scripts run, patch `localStorage["master-account-storage"]`
+   (`state.masterAccount.settings`) with `overrides`, so the very first render uses them.
+4. Any other request whose JSON body carries a `settings` object with local-only keys gets
+   the same stripping (defensive; none known).
+
+Known limits (document in README): a response rewritten this way loses `Response.url`
+(harmless here); if Vimcal starts pushing settings over the websocket, a `WebSocket` message
+filter must be added (hook point reserved, not implemented in v1); "Reset phone view
+settings" in the settings dialog clears `overrides` and reloads.
+
+Acceptance: with the module on, changing the view on the phone produces **zero** network
+requests containing `calendar_view`; the desktop app's view is unchanged after reload; the
+phone keeps its view across restarts and after the desktop changes its own.
+
+### 5.3 `layout` — phone layout CSS [fragile]
+
+`layout.css`, injected as a `<style id="vau-layout">` at document start. Everything is scoped
+to `#layout.app-wrapper-mobile`. Starting rules (first two verified in the test browser):
+
+```css
+/* L1: left calendar-list panel must not push the grid off-screen */
+#layout.app-wrapper-mobile .calendar-home-view > .side-panel-container { display: none !important; }
+
+/* L2: the calendar grid fills the viewport */
+#layout.app-wrapper-mobile #main-calendar-id {
+  width: 100% !important; min-width: 0 !important; max-width: 100vw !important;
+}
+
+/* L3: one scroller, no rubber-banding of the page frame */
+html, body { overscroll-behavior: none; }
+#layout.app-wrapper-mobile .rbc-time-content {
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+
+/* L4: keyboard-shortcut hint pill is useless on touch */
+#layout.app-wrapper-mobile div:has(> .short-cut-tile) { display: none !important; }
+
+/* L5: touch targets in the toolbar */
+#layout.app-wrapper-mobile .weekly-tool-bar .clickable-icon,
+#layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar { min-width: 44px; min-height: 44px; }
+```
+
+Structural map the rules rely on (mobile mode, `/home`):
+
+```
+#root > .App > #layout.app-wrapper-mobile[.monthly-calendar-calendar-list-on-left-hand-side]
+  .calendar-home-view-wrapper            position:absolute; 100dvh; overflow:hidden
+    .calendar-home-view                  flex row
+      .side-panel-container              256px left panel (only when calendar_list_on_left)
+      #main-calendar-id                  the calendar
+        .rbc-calendar(.four-day-view | …) 
+          .weekly-tool-bar               65px header
+            .side-bar-menu-icon-weekly-toolbar   hamburger → opens #side-menu-bar-container
+            .weekly-toolbar-header, .weekly-calendar-toolbar-navigation, #view-accounts-button
+          .rbc-time-view > .rbc-time-header, .rbc-time-content   ← the only scroller
+      #side-menu-bar-container           off-canvas menu (left:-100vw; slides in by transform)
+      #event-panel-wrapper(.event-panel-on)  full-width event/details panel
+```
+
+Notes for the implementer:
+
+- L1 is belt-and-braces: with `local-settings` forcing `calendar_list_on_left: false`, Vimcal
+  does not render that panel or the `…on-left-hand-side` class at all. Keep both.
+- Remaining layout work is to be found by prototyping at phone size (§9.2), not guessed here:
+  the event panel and event form (`.app-wrapper-mobile` only adjusts three widths), the side
+  menu, modals with fixed pixel widths (e.g. 728 px), toasts positioned for the left panel,
+  the all-day row, and any nested scrollers inside panels. Use `tools/scroll-audit.js` to list
+  elements with `overflow: auto|scroll` that actually overflow, and fix each by rule.
+- Viewport: leave Vimcal's `<meta name="viewport" content="width=device-width, initial-scale=1">`
+  alone. Never spoof `innerWidth` (that would flip Vimcal into desktop mode).
+- Back handling: on `back` from native, if `#event-panel-wrapper.event-panel-on`, a modal, or
+  the open side menu exists, dispatch an `Escape` keydown on `document` and report
+  `handled: true`; otherwise `handled: false`.
+
+### 5.4 `view-switcher` — replace the hidden view selector [fragile]
+
+Vimcal hides its view dropdown in mobile mode. Add a compact control (a button in
+`.weekly-calendar-toolbar-navigation` opening a 4-item sheet: Day / 4 days / Week / Month).
+
+Applying a choice, in order of preference:
+
+1. Dispatch the page's own hotkey (`d`, `4`, `w`, `m`) as a synthetic `keydown` on `document`
+   (with `key`, `code`, and legacy `keyCode`/`which` defined). The page then runs its normal
+   view-change path, whose PATCH is captured by `local-settings`. To be confirmed in M2.
+2. Fallback: write `overrides.calendar_view`, patch `master-account-storage`, `location.reload()`.
+
+Stretch (not required for v1): horizontal swipe on `.rbc-time-content` for previous/next
+period via the page's navigation hotkeys (to be identified during prototyping).
+
+### 5.5 `notifications` — Notification API shim
+
+Install only when `typeof window.Notification === "undefined"` (true in Android WebView
+**[device]**, E5) or when `vau:config.forceNotificationShim` is set (for desktop testing).
+
+- `window.Notification`: a class extending `EventTarget`; constructor `(title, options)`;
+  properties `title`, `body`, `tag`, `data`, `onclick`, `onclose`, `onerror`, `onshow`;
+  `close()`; static `permission` (getter backed by boot config and updated by
+  `notify.permission`), static `requestPermission(cb)` returning a Promise and also calling
+  the legacy callback (Push.js uses both forms), static `maxActions = 0`.
+- `new Notification(...)` assigns `nid` (incrementing integer), posts `notify.show`, fires
+  `show` asynchronously. `notify.click` from native fires a `click` event / `onclick` on the
+  matching live instance (Vimcal's handler navigates to the event and opens its preview).
+- Do not define `ServiceWorkerRegistration.prototype.showNotification`; with a constructible
+  `Notification` Push.js never takes the service-worker path.
+- `requireInteraction: true` maps to a normal, non-auto-dismissed Android notification.
+
+### 5.6 `auth-relay` — only active for one page load after a relayed sign-in
+
+See §6.2. When `__VAU_BOOT.authRelay === "desktop"`: fetch-hook transformer for `POST` to
+`https://prod.vimcal.com/app/` whose JSON body has
+`redirect_uri === "https://calendar.vimcal.com/login"` → replace with
+`"https://calendar.vimcal.com/desktop-login"`. Applies to at most the first 2 matching
+requests, then disables itself. Never logs bodies.
+
+### 5.7 `bridge`
+
+Wraps `VauNative` (§3.1), JSON encode/decode, request/reply correlation, and the desktop mock.
+
+### 5.8 `diagnostics`
+
+After the app has mounted (or 15 s), post `ready` with module statuses. Self-checks, each
+yielding `ok`/`warn`: `#layout` exists; mobile mode class present; `.rbc-time-content` exists;
+`master-account-storage` parses; fetch hook still installed (`window.fetch` is ours or wraps ours).
+
+### 5.9 Failing soft
+
+Vimcal will change under us. Rules:
+
+- A selector that matches nothing must do nothing (CSS already behaves this way; JS must
+  time out quietly).
+- A fetch transformer that throws must fall through to the untouched request/response.
+- When a self-check warns, show a small dismissible banner ("Vimcal changed; some phone
+  fixes are off. Check for an update.") that triggers the update check. The app must remain
+  usable as plain Vimcal-in-a-WebView.
+
+---
+
+## 6. Sign-in design
+
+### 6.1 The constraint
+
+Google rejects OAuth in embedded WebViews (`disallowed_useragent`) by user-agent detection.
+The sign-in must happen in a real browser (Chrome Custom Tab), yet the session cookie must
+end up in the **WebView's** cookie jar, and Vimcal's redirect URIs are `https` URLs on a
+domain we do not own. Because the cookie is set by the `…/google/authenticate` API response
+(§2.2), the trick is to get the authorization **code** back into the WebView and let the
+WebView perform the exchange. No cookie or token is ever copied by our code.
+
+Common first half (all methods except C): the user taps Vimcal's own "Sign in with Google"
+button in the WebView; the page builds the OAuth URL (creating its nonce in WebView
+`localStorage`) and navigates to it; `NavigationPolicy` intercepts the navigation and gives
+the URL to `AuthController` instead of loading it.
+
+### 6.2 Method A — desktop-login relay (primary)
+
+Uses the redirect path and custom scheme Vimcal's own desktop app uses.
+
+1. `AuthController` rewrites the query parameter `redirect_uri` from
+   `https://calendar.vimcal.com/login` to `https://calendar.vimcal.com/desktop-login`
+   (only if it is exactly the former; `/welcome` and `/magic-link` are left alone and fall
+   back to method B behaviour) and opens the URL in a Chrome Custom Tab. It records
+   `pending = {provider, state, startedAt}` in memory + `SharedPreferences` (state string
+   only; expires after 15 min).
+2. The user signs in with Google in the Custom Tab. Google redirects to
+   `https://calendar.vimcal.com/desktop-login?code=…&state=…`, which runs Vimcal's page **in
+   Chrome**; that page navigates to `vimcal-production://code=…&accountType=…&oauthNonce=…`.
+3. The app declares an intent filter for scheme `vimcal-production`
+   (`ACTION_VIEW`, `BROWSABLE`, `DEFAULT`) on `MainActivity`. The URI is not well-formed
+   (the parameters sit where the host would be): parse `intent.dataString` by stripping the
+   `vimcal-production://` prefix and splitting on `&`/`=`. Accept `code=` (Google) or
+   `outlook=` (Microsoft); ignore anything else in v1 (`sso_login_token=` is out of scope).
+4. `AuthController` validates there is a non-expired `pending`, then builds
+   `https://calendar.vimcal.com/login?code=<code>&state=<pending.state>` (URL-encoded;
+   reuse the original `state` so the provider prefix, account type and nonce are intact),
+   re-installs the document-start script with `authRelay: "desktop"`, and loads that URL in
+   the WebView. It then clears `pending` and, after that page load, resets `authRelay` to `null`.
+5. Vimcal's `/login` page sees `code`+`state`, and POSTs `…/google/authenticate`. The
+   `auth-relay` module (§5.6) rewrites `redirect_uri` in the body to the `/desktop-login`
+   value so it matches what Google issued the code for. The response sets `jwt` in the
+   WebView cookie jar. Vimcal routes to `/mobile-download`; `route-guard` sends it to `/home`.
+
+Properties: no user setup; no cookie handling; the provider only ever sees a real browser.
+Costs/risks:
+
+- **[device]** Chrome may refuse a script-initiated navigation to a custom scheme without a
+  fresh user gesture. Vimcal's page appears to offer a retry UI when the hand-off does not
+  complete; whether that is tappable in a phone-width Custom Tab is unknown → E1.
+- Depends on three Vimcal internals: the `/desktop-login` redirect being registered, the
+  `vimcal-production://` format, and `redirect_uri` being a body field. **[fragile]**
+- We register a URI scheme that belongs to Vimcal's product. If Vimcal ever ships an Android
+  app using it, Android will show a chooser. Acceptable for an unofficial app; say so in the README.
+
+### 6.3 Method B — user-approved link capture (fallback, selectable in settings)
+
+No rewriting at all; relies on Android routing `https://calendar.vimcal.com/login` to our app.
+
+1. Manifest intent filter: `https` / `calendar.vimcal.com` / `pathPrefix="/login"`,
+   **without** `autoVerify` (we cannot host `assetlinks.json` on a domain we do not own, so
+   verification can never succeed).
+2. One-time user step (Android 12+): Settings → Apps → *this app* → Open by default → Add
+   link → tick `calendar.vimcal.com`. The settings dialog deep-links there with
+   `Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS` and shows whether approval is in place
+   (`DomainVerificationManager.getDomainVerificationUserState`).
+3. OAuth URL opens unmodified in a Custom Tab. Google redirects to
+   `https://calendar.vimcal.com/login?code=…&state=…`; Android delivers it to `MainActivity`;
+   load **that exact URL** in the WebView. Vimcal's own JS does everything else.
+
+Properties: zero dependence on Vimcal internals beyond the public redirect. Costs/risks:
+
+- A manual settings step, and it also captures ordinary `calendar.vimcal.com/login` links.
+- **[device]** Whether Chrome hands a server redirect inside a Custom Tab to a
+  user-approved (unverified) handler, rather than just loading the page, is not guaranteed → E3.
+  If Chrome keeps the page, Chrome's copy of Vimcal consumes the code and the attempt is lost.
+
+### 6.4 Method C — in-WebView sign-in with a browser-like user agent (REJECTED by the owner, §14; kept for the record only)
+
+Strip `; wv` and `Version/4.0` from the user agent so Google does not classify the WebView as
+embedded, and let the whole flow run in the WebView.
+
+Honest evaluation: it is the simplest and often works, but it deliberately defeats Google's
+embedded-browser policy, can stop working at any time, can trigger "suspicious sign-in"
+friction on the account, and means the Google password is typed into an app-controlled
+WebView — exactly what the policy exists to prevent. It is included only behind an explicit
+settings toggle with that warning, never as a silent fallback, and only if E1 and E3 both fail.
+Microsoft sign-in generally works in a WebView without this (tenant policy permitting).
+
+### 6.5 Rejected alternatives
+
+- **D. Emulate Vimcal's Electron shell** (UA containing ` Electron/` + a fake `window.vimcal`):
+  would unlock the desktop login listener and a native notification hook, but flips ~70
+  `isElectron()` branches and requires faking ~60 bridge methods. Far too much surface.
+- **E. Copy cookies from Chrome**: impossible (HttpOnly, different app sandbox).
+- **F. Own OAuth client**: Vimcal's backend only accepts codes issued to its client id.
+- **G. Magic link / SSO token flows**: exist in the bundle (`/magic-link`, `sso_login_token`)
+  but are account-type specific and unexplored; possible later addition.
+
+### 6.6 Experiments (run in M0 on the device, in this order)
+
+Use a throwaway debug build; record only pass/fail and error strings — never codes, cookies
+or account identifiers.
+
+| # | Question | Procedure | Pass criterion |
+|---|---|---|---|
+| E0 | Baseline | Load Vimcal in a default-UA WebView, tap Google sign-in without interception | Expect Google's `disallowed_useragent` page (confirms the premise) |
+| E1 | Does the desktop relay reach the app? | Method A steps 1–3 | `MainActivity` receives a `vimcal-production://` intent containing `code=`; note whether it was automatic or needed a tap |
+| E2 | Does the WebView exchange succeed? | Method A steps 4–5 | WebView ends on `/home` signed in; `CookieManager.getCookie("https://prod.vimcal.com")` is non-empty (check presence only); still signed in after force-stop + relaunch |
+| E3 | Does a user-approved link capture the redirect? | Method B | `MainActivity` receives the `https://calendar.vimcal.com/login?code=…` intent |
+| E4 | Add a second account while signed in | Method that passed | Account added (exercises the nonce check) |
+| E5 | Microsoft | Same as E1/E2 with the Microsoft button | Signed in (also record whether plain in-WebView works) |
+| E6 | Method C | Only if E1 and E3 fail | Record result |
+| E7 | Environment facts | Log `innerWidth`, `typeof Notification`, document-start script ran before app scripts | `innerWidth <= 600`; `undefined`; yes |
+
+Decision rule: A passes E1+E2 → A is default, B is the alternate. A fails, B passes → B is
+default with the guided setup screen. Both fail → stop and re-plan with the owner before
+enabling C.
+
+### 6.7 Session lifetime and sign-out
+
+The `jwt` cookie lasts about a year and Vimcal's local state persists in WebView storage;
+`CookieManager.flush()` on pause. Sign-out uses Vimcal's own menu. "Clear site data" in the
+settings dialog clears cookies for `vimcal.com` hosts and WebView storage, then reloads.
+
+---
+
+## 7. Notification bridge (native side)
+
+- Channel `reminders` (importance HIGH), created on first run. `POST_NOTIFICATIONS` runtime
+  permission (Android 13+) requested when the page calls `Notification.requestPermission`
+  (Vimcal does so once signed in). The result is reported as `notify.permission` and in boot config.
+- `notify.show {nid, title, body, tag}` → `NotificationCompat` with small icon = the app's
+  monochrome glyph, title/body as given, `setAutoCancel(true)`, category `REMINDER`.
+  Android notification id = stable hash of `tag` if present, else `nid`.
+- Tap → `PendingIntent` to `MainActivity` with `nid` → bring to front → if the page instance
+  that created `nid` is still alive, send `notify.click {nid}`; otherwise just show the app.
+- `notify.close` → cancel.
+- Notification text is displayed and discarded; never persisted or logged.
+
+### 7.1 What happens in the background (be explicit in the README)
+
+Reminders are computed by page timers. They fire only while the WebView's JavaScript is
+running: reliably while the app is on screen, for a short and unpredictable time after it is
+backgrounded (Android freezes cached apps), and not at all after the process is killed.
+The shell does not call `WebView.pauseTimers()` and does not call `WebView.onPause()` on
+`Activity.onPause` (so timers keep running as long as the OS allows), but that is best effort.
+
+Options considered:
+
+| Option | Verdict |
+|---|---|
+| Foreground service keeping the WebView alive | Works, but a permanent notification and battery cost for a calendar. Not in v1; could be an opt-in later. |
+| Pre-scheduled alarms: while the page is open, a module reads upcoming events from the page's IndexedDB, computes the next 48 h of popup reminders, and hands `{fireAt, title, body}` to native `AlarmManager` exact alarms | Feasible and light at runtime, but re-implements Vimcal's reminder logic against a private schema, goes stale when events change while the app is closed, and stores event titles in app storage. Stretch milestone M7, opt-in. |
+| Rely on the phone's calendar provider | The same events exist in Google/Outlook calendars, whose own apps already deliver reminders. Recommended default advice. |
+
+---
+
+## 8. Update protocol
+
+### 8.1 Versions
+
+- **Shell version** `MAJOR.MINOR` in `version.properties`; `versionCode = MAJOR*1000 + MINOR`;
+  `versionName = "MAJOR.MINOR"`. Bump when anything under `app/` changes.
+- **Shell API** (integer, `version.properties`): bump when the bridge contract changes.
+- **Bundle version**: integer in `inject/VERSION`, monotonically increasing, never reset.
+  `inject/MIN_SHELL_API` is the lowest shell API that bundle needs.
+- **Release tag**: `v<MAJOR>.<MINOR>.<BUNDLE>` (e.g. `v1.2.17` = shell 1.2, bundle 17).
+  CI fails if the tag disagrees with the files.
+
+### 8.2 Release assets (every release has all four)
+
+| Asset | Content |
+|---|---|
+| `vimcal-unofficial-<MAJOR>.<MINOR>.apk` | signed release APK (embeds this release's bundle) |
+| `inject.js` | the inject bundle |
+| `manifest.json` | see below |
+| `manifest.json.sig` | base64 RSA-SHA256 signature of the exact `manifest.json` bytes, made with the APK signing key |
+
+```json
+{
+  "schema": 1,
+  "tag": "v1.2.17",
+  "apk":    { "versionCode": 1002, "versionName": "1.2", "shellApi": 1,
+              "asset": "vimcal-unofficial-1.2.apk", "size": 1234567, "sha256": "<hex>" },
+  "bundle": { "version": 17, "minShellApi": 1,
+              "asset": "inject.js", "size": 23456, "sha256": "<hex>" }
+}
+```
+
+### 8.3 Check
+
+- When: on cold start if the last successful check is older than 12 h, and on "Check for
+  updates". Never blocks startup; failures are silent (logged in debug).
+- `GET https://api.github.com/repos/azoff/vimcal-android-unofficial/releases/latest` with
+  `Accept: application/vnd.github+json`, a generic `User-Agent`, and `If-None-Match` with the
+  stored ETag (a 304 does not count against the unauthenticated rate limit). No token.
+- From the release JSON take `html_url` and the `browser_download_url` of `manifest.json` and
+  `manifest.json.sig`; download both (size cap 64 KiB).
+- **Verify the signature** before trusting anything: public key = the app's own signing
+  certificate (`PackageManager.GET_SIGNING_CERTIFICATES`), `Signature("SHA256withRSA")`.
+  On failure: ignore the release entirely.
+
+### 8.4 Decide
+
+```
+if manifest.apk.versionCode > installed versionCode:
+    offer "New app version <versionName>" → [Download] opens the APK asset URL
+    (ACTION_VIEW in the browser; the user installs it; no REQUEST_INSTALL_PACKAGES permission)
+    (also offer the JS-only update below if applicable, so fixes are not held hostage)
+if manifest.bundle.version > active bundle version
+   and manifest.bundle.minShellApi <= this shell's API:
+    offer "Phone fixes update (v<bundle.version>)" → [Update]
+```
+
+JS-only update on accept: download `inject.js` (cap 1 MiB) to a temp file in `filesDir`,
+check `size` and `sha256` against the signed manifest, check the first line carries the
+expected version header, atomically rename to `filesDir/bundle/inject-<version>.js`, write
+`bundle/active.json {version, sha256}`, re-install the document-start script, reload the WebView.
+Never auto-apply without the prompt. "Skip this version" is remembered per version.
+
+### 8.5 Selection, offline and rollback
+
+- Active bundle = the higher version of (embedded asset, cached verified file whose sha256
+  still matches `active.json` and whose `minShellApi` is satisfied). After an APK update the
+  embedded bundle usually wins and stale cache files are deleted.
+- With no network, or GitHub unreachable, the app runs with the active bundle; nothing in the
+  startup path waits on the network.
+- Health: a cached bundle is "confirmed" once its `ready` message arrives. If two consecutive
+  cold starts with an unconfirmed cached bundle produce no `ready` within 20 s of page load,
+  delete it, fall back to embedded, and tell the user. "Reset bundle to embedded" is always
+  available in settings.
+
+### 8.6 Trust model (state it in the README)
+
+The inject bundle runs inside the user's signed-in Vimcal page; whoever can publish a bundle
+can act as the user. Hence: HTTPS to GitHub only, signature tied to the APK signing key
+(a compromised GitHub token alone cannot ship a bundle), explicit user consent per update,
+and no remote configuration of any other kind.
+
+---
+
+## 9. Local development
+
+### 9.1 Machine setup (Linux; nothing but `adb` is assumed present)
+
+- JDK 17 (e.g. distro package `openjdk-17-jdk-headless`).
+- Android command-line tools unpacked to `$HOME/Android/Sdk/cmdline-tools/latest`;
+  `export ANDROID_HOME=$HOME/Android/Sdk`; then
+  `sdkmanager "platform-tools" "platforms;android-<target>" "build-tools;<latest>"` and accept licences.
+- Gradle via the committed wrapper (`./gradlew`); the first implementer generates the wrapper
+  once (any Gradle ≥ the AGP requirement) and commits it.
+- No Android Studio, emulator, Node or npm required. Phone: USB debugging on; `adb devices`.
+- Python 3 (stdlib only) for `tools/dev-inject.py`; `sha256sum`, `openssl` for manifests.
+
+### 9.2 Inject bundle loop (desktop first)
+
+Target: a desktop Chromium window sized to the phone (about 412×915 CSS px; any width ≤ 600
+keeps Vimcal in mobile mode), signed in to Vimcal, started with `--remote-debugging-port`.
+
+- `tools/build-bundle.sh` → `dist/inject.js` and `dist/vimcal-unofficial.user.js` (same code
+  with a userscript header: `@match https://calendar.vimcal.com/*`, `@run-at document-start`).
+- `tools/dev-inject.py --port <p>`: finds the Vimcal tab over CDP, calls
+  `Page.addScriptToEvaluateOnNewDocument` with mock boot config + `inject/dev/mock-native.js`
+  + `dist/inject.js`, reloads. `--watch` rebuilds and re-injects on file change. This mirrors
+  the APK's document-start injection exactly.
+- Alternatively install the `.user.js` in a userscript manager.
+- On desktop the mock bridge prints messages to the console and maps `notify.show` to the
+  browser's real `Notification`; set `vau:config.forceNotificationShim` to exercise the shim.
+- Never paste real page text, storage values or screenshots into issues/commits. The audit
+  script reports structure only.
+
+### 9.3 App loop
+
+- `./gradlew :app:installDebug` (runs `tools/build-bundle.sh` first and copies the result to
+  `app/src/main/assets/inject.js`), then `adb shell am start -n <appId>/.MainActivity`.
+- Inspect the WebView from desktop Chrome at `chrome://inspect` (debug builds).
+- Debug-only bundle override: `adb push dist/inject.js /sdcard/Android/data/<appId>/files/dev-inject.js`
+  — a debug build prefers that file when present (release builds ignore it).
+- Simulate the auth deep link:
+  `adb shell am start -a android.intent.action.VIEW -d 'vimcal-production://code=TEST&oauthNonce=0123456789abcdef0123456789abcdef'`.
+
+---
+
+## 10. CI (GitHub Actions)
+
+Pin third-party actions by commit SHA. Workflows need no secrets except in `release.yml`.
+
+### 10.1 `ci.yml` — push and pull request
+
+1. Checkout; JDK 17 (Temurin); Gradle cache.
+2. `tools/check-no-pii.sh`.
+3. `tools/build-bundle.sh`; syntax-check the output (`node --check dist/inject.js` — Node is
+   preinstalled on hosted runners; it is not a project dependency).
+4. `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+5. Upload the debug APK and `inject.js` as workflow artifacts.
+
+### 10.2 `release.yml` — on tag `v*.*.*` (`permissions: contents: write`)
+
+1. Checkout; JDK 17; verify tag == `v<shellVersionName>.<inject/VERSION>`.
+2. Build bundle; decode the keystore: `echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"`.
+3. `./gradlew :app:assembleRelease` with signing config from env
+   (`SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`); R8 on.
+4. `apksigner verify --print-certs`; rename to `vimcal-unofficial-<ver>.apk`.
+5. `tools/make-manifest.sh` → `manifest.json`; sign it with the same key
+   (export the private key from the keystore to a temp PEM with `keytool`/`openssl`,
+   `openssl dgst -sha256 -sign`, base64) → `manifest.json.sig`; shred temp key material.
+6. `gh release create "$TAG" --generate-notes` with the four assets (§8.2).
+
+Secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`,
+`SIGNING_KEY_PASSWORD`. One-time creation by the owner (self-signed, RSA so the manifest
+signature scheme works):
+
+```
+keytool -genkeypair -v -keystore release.jks -alias release -keyalg RSA -keysize 4096 \
+  -validity 10000 -dname "CN=vimcal-android-unofficial"
+base64 -w0 release.jks   # → SIGNING_KEYSTORE_BASE64
+```
+
+Keep an offline backup: losing the key means every user must uninstall to upgrade, and
+existing installs will reject future bundle manifests.
+
+### 10.3 `tools/check-no-pii.sh`
+
+Fails the build if tracked files contain: an email address whose domain is not
+`example.com`/`example.org`/`users.noreply.github.com`; a JWT-shaped string
+(`eyJ…\.…\.…`); a `code=4/` Google auth code; or image files outside `app/src/main/res` and
+`docs/` (to keep screenshots out by default).
+
+---
+
+## 11. Launcher icon and naming
+
+- Original artwork only; do not use or trace Vimcal's logo, wordmark, or its pink/red brand
+  gradient.
+- Concept: a rounded calendar page showing four day columns with one highlighted event
+  block — a literal picture of what the app is for (a narrow multi-day view).
+  Palette: deep indigo background, off-white grid, one amber block.
+- Deliver as an adaptive icon in vector drawables: `ic_launcher_background.xml`,
+  `ic_launcher_foreground.xml` (content inside the 66 dp safe zone of the 108 dp canvas),
+  and a `monochrome` layer for themed icons; the monochrome glyph doubles as the notification
+  small icon. No raster assets needed at `minSdk 31`.
+- Wording everywhere (label, README, About): "Vimcal Unofficial" / "an unofficial Android
+  shell for Vimcal — not affiliated with Vimcal". The word is used only to say what the app
+  connects to.
+
+---
+
+## 12. Test plan
+
+### 12.1 JVM unit tests (`app/src/test`)
+
+- Deep-link parser: `code=`, `outlook=`, extra/missing parts, junk, wrong scheme.
+- OAuth URL rewrite: only exact `/login` redirect is rewritten; other params preserved byte-for-byte.
+- Resume URL builder: encoding of `code` and `state`.
+- Manifest parsing, signature verification (test key), version decision table (§8.4),
+  bundle selection and rollback state machine (§8.5).
+- Navigation policy table (§3.1).
+
+### 12.2 Inject bundle tests (run in a browser page via `tools/dev-inject.py --selftest`, no Vimcal needed)
+
+A static harness page (`inject/test/harness.html`, synthetic DOM mirroring §5.3's map, fake
+`fetch`) asserting:
+
+- `local-settings`: PATCH with only local keys → no network call, synthetic 200; mixed keys →
+  reduced body sent; response overlay rewrites `master_account.settings` and
+  `master_account_settings`; unrelated responses are returned as the same object, unparsed;
+  transformer exception → passthrough.
+- `route-guard`: `/mobile-download` → `/home` + `popstate`; loop limit; sign-up email call stubbed.
+- `notifications`: `permission`, both `requestPermission` forms, `onclick` and
+  `addEventListener("click")` both fire on `notify.click`, `close()`.
+- `auth-relay`: rewrites only with boot flag, only matching bodies, at most twice.
+- Core: a throwing module does not stop the others; kill switches work.
+
+### 12.3 Manual checks against real Vimcal (desktop at phone width, then device)
+
+Checklist (record pass/fail only):
+
+1. Signed-out cold start shows Vimcal's login page.
+2. Sign-in completes and lands on `/home`, not `/mobile-download`; no "download" email arrives.
+3. Calendar grid spans the full width; vertical scroll is smooth; the page frame does not
+   move or bounce; no horizontal clipping in day, 4-day, week, month.
+4. No left panel on start, even if the account has the calendar list on the left.
+5. Open an event → panel is full screen; Back closes it; Back again backgrounds the app.
+6. Create and edit an event with the on-screen keyboard; fields stay visible.
+7. Side menu opens/closes from the hamburger.
+8. View switcher changes the view; DevTools network shows no request body containing
+   `calendar_view`; desktop Vimcal's view is unchanged after its reload; phone view survives restart.
+9. Change the view on desktop; phone view is unchanged after reload.
+10. "Test notification" (Vimcal's command) produces an Android notification; tapping it
+    foregrounds the app. A real reminder fires while the app is on screen.
+11. External links (meeting URLs, maps, mailto) open outside the app.
+12. Airplane mode cold start: app opens, bundle active, Vimcal shows its own offline state.
+13. Update flows against a test release: JS-only update applies after consent; tampered
+    `inject.js` (hash mismatch) and tampered manifest (bad signature) are rejected; newer APK
+    offers the download; broken bundle rolls back after two starts.
+14. Force-stop and relaunch: still signed in.
+15. Disable each module by kill switch: app still works as plain Vimcal.
+
+---
+
+## 13. Milestones (riskiest first)
+
+| # | Deliverable | Exit criterion |
+|---|---|---|
+| **M0** | **Sign-in spike**: minimal debug APK — WebView, navigation interception, Custom Tab, both intent filters, hard-coded inline versions of `route-guard` and `auth-relay`. Run E0–E7. | A sign-in method is proven on the device (decision rule §6.6), or the project stops for a re-plan. Findings written into this spec. |
+| M1 | Project skeleton: Gradle, repo layout, `build-bundle.sh`, core + bridge + mock, `dev-inject.py`, `ci.yml`, PII check. Proper `AuthController` for the chosen method (+ settings toggle for the alternate). | CI green; desktop loop works; device sign-in works from a clean install. |
+| M2 | `route-guard`, `local-settings`, `layout` L1–L5, `view-switcher`, prototyped on desktop then on device. Websocket-settings question answered. | Checklist items 2–9. |
+| M3 | Notification shim + native bridge + permission flow. | Checklist item 10. |
+| M4 | Icon, naming, settings dialog, back handling, external links, file chooser, diagnostics banner. | Checklist items 5, 11, 15. |
+| M5 | Release pipeline: keystore secrets, `release.yml`, manifest + signature, first tagged release. | A signed APK and bundle are attached to a GitHub Release by CI. |
+| M6 | Update checker, JS-only updates, rollback. | Checklist items 12–13 against a second test release. |
+| M7 (stretch) | Remaining layout polish found in use; optional pre-scheduled reminders (§7.1); swipe navigation. | Owner's call. |
+
+---
+
+## 14. Owner decisions
+
+1. Label and id: `Vimcal Unofficial`, `io.github.azoff.vimcalunofficial` (spec default kept).
+2. Licence: MIT.
+3. Default phone view: **day view** on first run; later changes on the phone stay on the phone.
+4. Phone-local settings: the five listed in §5.2 for now; revisit (e.g. dark mode) in use.
+5. **Method C is out.** Do not build it; skip experiment E6. If methods A and B both fail on the
+   device, stop and re-plan with the owner.
+6. Background reminders: rely on the Google/Outlook calendar app when this app is closed for v1;
+   pre-scheduling stays an M7 stretch.
+7. User agent: append ` VimcalUnofficial/<version>` (spec default kept).
+8. Method A (catching `vimcal-production://`) is approved as the primary sign-in.
+9. Vimcal's terms of service: the owner reviews them.
