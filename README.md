@@ -15,9 +15,6 @@ The full design is in [SPEC.md](SPEC.md).
 
 Requires Android 12 or newer and an up-to-date Android System WebView. Portrait phones only.
 
-If you installed an earlier build named "Vimcal Unofficial" (`io.github.azoff.vimcalunofficial`),
-uninstall it first: Vimcalt is a different app id, so the two would sit side by side.
-
 ## Sign in
 
 Google does not allow signing in inside an embedded web view, so Vimcalt signs in through your
