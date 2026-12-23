@@ -1,0 +1,65 @@
+/* vimcal-android-unofficial phone layout. Everything is scoped to Vimcal's own mobile mode
+ * (#layout.app-wrapper-mobile, innerWidth <= 600) so it is inert on wider screens. [fragile] */
+
+/* L1: the left calendar-list panel must not push the grid off-screen */
+#layout.app-wrapper-mobile .calendar-home-view > .side-panel-container { display: none !important; }
+
+/* L2: the calendar grid fills the viewport */
+#layout.app-wrapper-mobile #main-calendar-id {
+  width: 100% !important; min-width: 0 !important; max-width: 100vw !important;
+}
+
+/* L3: one scroller, no rubber-banding of the page frame */
+html, body { overscroll-behavior: none; }
+#layout.app-wrapper-mobile .rbc-time-content {
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+
+/* L4: keyboard-shortcut hint pill is useless on touch */
+#layout.app-wrapper-mobile div:has(> .short-cut-tile) { display: none !important; }
+
+/* L5: 44 px touch targets in the toolbar. Size the wrappers, never the <svg> (it would scale the glyph). */
+#layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar,
+#layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper > button,
+#layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation span.clickable-icon {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* L6: fit the toolbar into ~412 px: menu | title (shrinks) | Today | < > | view | search | avatar */
+#layout.app-wrapper-mobile .side-bar-menu-in-weekly-toolbar { flex: 1 1 auto; min-width: 0; }
+#layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar { flex: none; min-width: 44px; }
+#layout.app-wrapper-mobile .side-bar-menu-icon-weekly-toolbar > .ml-3 { margin-left: 0; }
+#layout.app-wrapper-mobile .weekly-toolbar-header { flex: 1 1 auto; min-width: 0; margin-left: 0; }
+#layout.app-wrapper-mobile .main-calendar-month-time-zone-wrapper { flex: 0 1 auto; min-width: 0; overflow: hidden; padding-right: 4px; }
+#layout.app-wrapper-mobile .weekly-toolbar-start-to-end-of-week-header { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#layout.app-wrapper-mobile .weekly-toolbar-header > .ml-5 { margin-left: 4px; flex: none; }
+#layout.app-wrapper-mobile .weekly-toolbar-header > .ml-5 .custom-button-box { padding: 0 8px; }
+#layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper { flex: none; margin-left: 2px; gap: 0; }
+#layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper > button { min-width: 32px; }
+#layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation { flex: none; margin-right: 6px; }
+#layout.app-wrapper-mobile .weekly-calendar-toolbar-navigation span.clickable-icon { min-width: 40px; }
+#layout.app-wrapper-mobile #view-accounts-button { margin-left: 2px; }
+#layout.app-wrapper-mobile #view-accounts-button .profile-picture-circle { margin-right: 0; }
+
+/* L7: event preview pop-up (month view / click) is placed at the click point with a fixed
+   360 px width; on a phone make it a full-width card below the toolbar that scrolls itself. */
+#layout.app-wrapper-mobile #POP_UP_CONTAINER_ID.event-pop-up {
+  left: 8px !important; right: 8px !important; width: auto !important; top: 72px !important;
+  max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain;
+}
+
+/* L8: the undo toast slides in to left:24px with max-width 400px; keep it on screen.
+   (CSS-module class names are hashed per build, hence the substring match.) */
+body:has(#layout.app-wrapper-mobile) [class*="_undo-toast_"],
+body:has(#layout.app-wrapper-mobile) [class*="_disappearing-notification-message_"] { max-width: calc(100vw - 48px); }
+
+/* L9: search view. Desktop layout = results column (100vw - 360px) + 360 px preview column; on a
+   phone the results take the full width and the preview column only shows when it has content,
+   as a full-width overlay (close it with Back / Escape). */
+#layout.app-wrapper-mobile .search-view-panel { margin-left: 0 !important; }
+#layout.app-wrapper-mobile .search-view-panel > .search-header-wrapper { width: 100% !important; flex: 1 1 auto; min-width: 0; }
+#layout.app-wrapper-mobile .search-view-panel > .side-panel-container:empty { display: none !important; }
+#layout.app-wrapper-mobile .search-view-panel > .side-panel-container:not(:empty) {
+  position: absolute; inset: 0; width: 100% !important; min-width: 0 !important; max-width: none !important; z-index: 1;
+  overflow-y: auto; overscroll-behavior: contain;
+}

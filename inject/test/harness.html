@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Bundle self-test page. Served by `tools/dev-inject.py --selftest` at
+     https://calendar.vimcal.com/__vau_selftest/ inside an isolated browser context whose every
+     request is answered locally (nothing reaches Vimcal). One case per page load:
+     ?list → window.__vauCases, ?case=<name> → window.__vauCaseResult. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vau selftest</title>
+<script src="harness.js"></script>
+<script src="cases.js"></script>
+<script>H.prepare();</script>
+<script src="inject.js"></script>
+<script>H.run();</script>
+</head>
+<body></body>
+</html>
