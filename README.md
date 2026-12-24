@@ -6,12 +6,12 @@ app (`https://calendar.vimcal.com`) plus a script that makes that web app usable
 It talks to no server other than Vimcal's own (through the page) and GitHub (for updates).
 
 <p align="center">
-  <picture>
+  <a href="docs/media/demo.mp4"><strong>▶ Watch the demo video</strong></a> · placeholder data (demo mode)
+  <br><br>
+  <a href="docs/media/demo.mp4"><picture>
     <source type="image/avif" srcset="docs/media/demo.avif">
     <img src="docs/media/demo.webp" width="300" alt="Animated demo of Vimcalt on a phone: the day view, a swipe to the next day and back, the calendar list sliding in from the right, the side menu from the left with Settings and the Vimcalt version, and an event opened full screen">
-  </picture>
-  <br>
-  <a href="docs/media/demo.mp4">Watch as video</a> · placeholder data (demo mode)
+  </picture></a>
 </p>
 
 The full design is in [SPEC.md](SPEC.md).
