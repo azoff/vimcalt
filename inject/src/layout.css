@@ -105,17 +105,18 @@ html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-pan
 
 /* L10: Vimcal lets these containers scroll only while hovered (overflow-y: hidden, then
    :hover { overflow-y: auto }). There is no hover on touch, so e.g. the side menu could not be
-   scrolled at all. Let them scroll always. */
-#layout.app-wrapper-mobile .menu-bar,
-#layout.app-wrapper-mobile .menu-bar-agenda-style,
-#layout.app-wrapper-mobile .hoverable-overflow-y-container,
-#layout.app-wrapper-mobile .auto-hide-scrollbar,
-#layout.app-wrapper-mobile .event-form-wrapper-underneath-title,
-#layout.app-wrapper-mobile .event-form-full-screen-modal-wrapper .event-form-full-screen-modal-content,
-#layout.app-wrapper-mobile .select-availability-day-slots-container,
-#layout.app-wrapper-mobile .availability-time-slot-container,
-#layout.app-wrapper-mobile .create-availability-container,
-#layout.app-wrapper-mobile .shortcuts-legend-container {
+   scrolled at all. Let them scroll always. (body:has(): some of them are inside dialogs, which
+   are portalled outside #layout, e.g. the full-page event form's content.) */
+body:has(#layout.app-wrapper-mobile) .menu-bar,
+body:has(#layout.app-wrapper-mobile) .menu-bar-agenda-style,
+body:has(#layout.app-wrapper-mobile) .hoverable-overflow-y-container,
+body:has(#layout.app-wrapper-mobile) .auto-hide-scrollbar,
+body:has(#layout.app-wrapper-mobile) .event-form-wrapper-underneath-title,
+body:has(#layout.app-wrapper-mobile) .event-form-full-screen-modal-wrapper .event-form-full-screen-modal-content,
+body:has(#layout.app-wrapper-mobile) .select-availability-day-slots-container,
+body:has(#layout.app-wrapper-mobile) .availability-time-slot-container,
+body:has(#layout.app-wrapper-mobile) .create-availability-container,
+body:has(#layout.app-wrapper-mobile) .shortcuts-legend-container {
   overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
 }
 /* The side menu is never wider than the screen. */
@@ -139,11 +140,15 @@ html.vau-cal-open #layout.app-wrapper-mobile .calendar-home-view > .side-panel-c
 #layout.app-wrapper-mobile .rbc-time-view,
 #layout.app-wrapper-mobile .rbc-month-view { touch-action: pan-y; }
 
-/* L13: every ReactModal dialog is a full-screen page: 100vw x 100dvh inside the safe area, its own
-   scroller, close button top right with a 44 px target. ReactModal portals to <body>, outside
-   #layout, hence body:has(). Inline pixel widths inside are capped, and rows that do not fit wrap. */
+/* L13: ReactModal dialogs. ReactModal portals to <body>, outside #layout, hence body:has().
+   30-layout measures each dialog in Vimcal's own layout (data-vau-modal="measure": none of the
+   rules below apply; Vimcal's 90vh cap is lifted so the keyboard does not change the result) and tags the small ones (confirmations, alerts, pickers, short forms)
+   data-vau-modal="card", the rest "page". A page, and any dialog not tagged yet, is full-screen:
+   100vw x 100dvh inside the safe area, its own scroller. In both, inline pixel widths inside are
+   capped, rows that do not fit wrap and the close button has a 44 px target. */
 body:has(#layout.app-wrapper-mobile) .ReactModal__Overlay { inset: 0 !important; }
-body:has(#layout.app-wrapper-mobile) .ReactModal__Content {
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="measure"] { max-height: none !important; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content:not([data-vau-modal="card"], [data-vau-modal="measure"]) {
   position: fixed !important; inset: 0 !important; transform: none !important; margin: 0 !important;
   width: 100vw !important; max-width: 100vw !important; min-width: 0 !important;
   height: 100dvh !important; max-height: 100dvh !important; box-sizing: border-box;
@@ -151,12 +156,49 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content {
   padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)) !important;
   overflow: hidden auto !important; overscroll-behavior: contain;
 }
-body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div { width: 100% !important; min-width: 0 !important; }
-body:has(#layout.app-wrapper-mobile) .ReactModal__Content :where(div, form, section, input, textarea, table, img) { max-width: 100%; }
-body:has(#layout.app-wrapper-mobile) .ReactModal__Content :where(.flex, .display-flex-flex-direction-row):not(.flex-col, .flex-nowrap) { flex-wrap: wrap; }
-body:has(#layout.app-wrapper-mobile) .ReactModal__Content .close-button-wrapper { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content:not([data-vau-modal="measure"]) > div { width: 100% !important; min-width: 0 !important; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content:not([data-vau-modal="measure"]) :where(div, form, section, input, textarea, table, img) { max-width: 100%; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content:not([data-vau-modal="measure"]) :where(.flex, .display-flex-flex-direction-row):not(.flex-col, .flex-nowrap) { flex-wrap: wrap; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .close-button-wrapper { min-width: 44px; min-height: 44px; padding-bottom: 0; align-items: center; justify-content: center; }
+/* [fragile: utility class] in the standard header the 44 px target grows outwards, so the glyph stays
+   on the title's line in the top right corner. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex > .margin-left-ten .close-button-wrapper { margin: -11px -11px -11px 0; }
+/* [fragile: utility classes] the header row (title | close) never wraps: a long title wraps its
+   text instead of pushing the close button onto a line of its own. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex.justify-between { flex-wrap: nowrap !important; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex.justify-between > :first-child { flex: 1 1 auto; min-width: 0; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex.justify-between > :last-child:not(:first-child) { flex: none; }
 /* [fragile: utility classes] the close button's absolute wrapper */
 body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex > .absolute.top-5.right-5 { top: calc(6px + env(safe-area-inset-top)); right: 6px; z-index: 2; }
+
+/* Scheduling assistant (a page): a fixed column of people | a sideways-scrolling timeline. Its rows
+   must not wrap and its day columns keep their own width, or the timeline stacks into one
+   endless column. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .scheduling-assistant-wrapper.w-full,
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .scheduling-assistant-wrapper.w-full :where(.flex) { flex-wrap: nowrap !important; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .scheduling-assistant-wrapper.w-full :where(div) { max-width: none !important; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .scheduling-assistant-wrapper.w-full > .scheduling-assistant-scroll-container {
+  flex: 1 1 0; min-width: 0; overflow-x: auto !important; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+}
+
+/* L13b: a small dialog is a centred card (Vimcal's own look: its border, background and radius
+   stay), 16 px clear of the screen edges, scrolling itself if the keyboard leaves less room than
+   it needs. The row of text buttons that 30-layout tags data-vau-actions is a full-width stack,
+   the last button (Vimcal's primary) on top. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] {
+  position: fixed !important; inset: 50% auto auto 50% !important; transform: translate(-50%, -50%) !important; margin: 0 !important;
+  box-sizing: border-box; width: min(420px, calc(100vw - 32px)) !important; min-width: 0 !important; max-width: none !important;
+  height: auto !important; max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  padding: 20px !important; overflow: hidden auto !important; overscroll-behavior: contain;
+}
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] [data-vau-actions] {
+  display: flex !important; flex-direction: column-reverse !important; flex-wrap: nowrap !important;
+  align-items: stretch !important; justify-content: flex-start !important; gap: 10px !important; margin-top: 24px !important;
+}
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] [data-vau-actions] > * {
+  box-sizing: border-box; width: 100% !important; max-width: none !important; min-height: 44px; margin: 0 !important;
+}
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] [data-vau-actions] > * > :where(button, [role="button"], .custom-button-box):only-child { width: 100% !important; min-height: 44px; }
 
 /* L14: settings modal: section list (two columns, own scroller) above the settings, not beside. */
 body:has(#layout.app-wrapper-mobile) #settings_modal-id { flex-direction: column; flex-wrap: nowrap; padding-right: 0; min-height: 0; }
@@ -195,6 +237,38 @@ body:has(#layout.app-wrapper-mobile) .command-center-text-wrapper .command-cente
 #layout.app-wrapper-mobile #event-form-close-button,
 #layout.app-wrapper-mobile #availability-panel .close-button-wrapper { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
 #layout.app-wrapper-mobile #event-form .event-from-ai-container { padding-top: env(safe-area-inset-top); }
+/* The form's rows. Vimcal's mobile mode centres the location and free/busy rows (space-around,
+   reset only for .app-wrapper-desktop) and leaves the free/busy row's icon cell out of the
+   two-column icon | control grid, so every later cell lands in the wrong column (controls squeezed
+   into the 24 px icon column, icons drawn over them). Rows start at the left; the grid is
+   30 px | rest (controls line up with the other cards); the free/busy row spans both columns and
+   draws its own icon unless Vimcal renders one (an <svg> cell right before it). The same grid is
+   in the full-page form (a ReactModal, outside #layout), hence body:has() for the grid rules. */
+#layout.app-wrapper-mobile #event-form .event-form-location-wrapper { justify-content: flex-start; }
+#layout.app-wrapper-mobile #event-form .event-form-location-wrapper > svg { margin-right: 16px; }
+#layout.app-wrapper-mobile #event-form .location-input-and-suggestions-container { flex: 1 1 auto; min-width: 0; }
+#layout.app-wrapper-mobile #event-form .location-input-and-suggestions-container .location-input { box-sizing: border-box; width: calc(100% - 20px); }
+body:has(#layout.app-wrapper-mobile) .event-form-icon-input-grid,
+body:has(#layout.app-wrapper-mobile) .event-form-icon-input-grid-without-tags { grid-template-columns: 30px minmax(0, 1fr); }
+body:has(#layout.app-wrapper-mobile) .event-form-email-color-section { justify-content: flex-start; min-width: 0; }
+body:has(#layout.app-wrapper-mobile) .event-form-icon-input-grid > :not(svg) + #availability-and-visibility-section { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; }
+body:has(#layout.app-wrapper-mobile) .event-form-icon-input-grid > :not(svg) + #availability-and-visibility-section::before {
+  content: ""; flex: none; width: 14px; height: 14px; margin-right: 16px; background-color: currentColor; opacity: .55;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body:has(#layout.app-wrapper-mobile) #availability-and-visibility-section > .event-form-availability-visibility { flex: 1 1 auto; min-width: 0; }
+#layout.app-wrapper-mobile #event-form .event-form-description-wrapper { width: auto; margin-right: 13px; }
+/* Full-page form ("More options", a page-sized ReactModal): 40 px targets for collapse and close
+   (the click handlers are on the 14 / 16 px <svg>, so the padding goes there; it does not scale the glyph). */
+body:has(#layout.app-wrapper-mobile) #event-form-full-page > .flex.justify-between { flex-wrap: nowrap; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page > .flex.justify-between > .flex.items-center { flex: none; flex-wrap: nowrap; gap: 0; margin-right: -12px; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page > .flex.justify-between > .flex.items-center > div > svg { box-sizing: content-box; padding: 12px; margin: -12px 0; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page .full-screen-event-form-content > hr { display: none; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page .full-screen-event-form-content-left-column,
+body:has(#layout.app-wrapper-mobile) #event-form-full-page .event-form-full-screen-right-column { width: 100%; min-width: 0; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page .event-form-description-wrapper { box-sizing: border-box; width: 100% !important; }
+body:has(#layout.app-wrapper-mobile) #event-form-full-page .event-form-box-container { box-sizing: border-box; width: 100% !important; }
 #layout.app-wrapper-mobile #availability-panel > .create-availability-wrapper { width: 100% !important; max-width: 100vw; }
 #layout.app-wrapper-mobile #availability-panel .select-availability-type-selector { width: auto; }
 

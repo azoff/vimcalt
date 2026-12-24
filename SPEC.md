@@ -228,7 +228,7 @@ Boot config (synchronous, available before any page script):
 window.__VAU_BOOT = {
   shellApi: 1,               // integer bridge API level of this APK
   shellVersion: "1.0",
-  bundleVersion: 7,
+  bundleVersion: 8,
   bundleSource: "embedded",  // or "cached"
   authRelay: null,           // or "desktop" for exactly one page load (§6.2)
   notificationPermission: "default" // "granted" | "denied"
@@ -484,7 +484,7 @@ Later rules (see `inject/src/layout.css` for all of them): L6 toolbar fit with a
 L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:hover` (side
 menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
 drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b),
-**L13–L16** full-screen modals (§5.4f), **L17** overscroll spring (§5.4c).
+**L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c).
 
 Notes for the implementer:
 
@@ -599,23 +599,69 @@ component found through the fiber of `#layout`; success = `#settings_modal-id` e
 shell version) posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
 it with `ACTION_VIEW`; desktop fallback `window.open`).
 
-### 5.4f Modals on the phone (layout.css L7, L13–L16) [fragile]
+### 5.4f Modals on the phone (layout.css L7, L13–L16; `30-layout`) [fragile]
 
-- **L13** every `.ReactModal__Content` (portalled to `<body>`, hence `body:has(#layout.app-wrapper-mobile)`):
-  fixed, `inset: 0`, 100vw × 100dvh, safe-area padding, own scroller, no transform; inline pixel
-  widths inside are capped (`max-width: 100%`), `.flex` rows wrap, the close button gets a 44 px
-  target at the top right.
-- **L14** settings (`#settings_modal-id`): the section list sits above the settings as a
+Vimcal's dialogs are ReactModal instances (`.ReactModal__Overlay > .ReactModal__Content`,
+portalled to `<body>`, hence `body:has(#layout.app-wrapper-mobile)`), almost all through one
+component: content box with inline centring (`top/left: 50%`, `translate(-50%, -50%)`,
+`max-height: 90vh`) > a wrapper `div` with the dialog's pixel width > header row
+(`.flex.items-start.justify-between`: title, then `.margin-left-ten` > `.close-button-wrapper`)
+> the body. Confirmations end in a row of labelled buttons, primary last.
+
+Up to bundle v7 L13 made **every** dialog a full-screen page and wrapped every flex row. A
+three-button confirmation became a page with the question top left, the close button wrapped onto
+its own line and the buttons in a corner above an empty screen.
+
+- **Card or page (`30-layout`)**. Each dialog is measured as it appears, before paint, in
+  Vimcal's own layout: `data-vau-modal="measure"` switches the bundle's dialog rules off (and
+  lifts the 90vh cap), `offsetWidth × offsetHeight` is read, and the dialog is tagged
+  `data-vau-modal="card"` if the box is at most 560 × 600 px **and** fits the viewport height
+  with 16 px margins, else `"page"`. Nothing depends on which dialog it is. The tags are
+  attributes (React rewrites `className`). A dialog is measured again only when its content is
+  swapped (child list of the content box or of the wrapper changes: Vimcal reuses one dialog for
+  a chain of questions) or the viewport **width** changes; not on changes deeper inside and not
+  on height changes, so neither an open drop-down nor the keyboard flips a dialog between the
+  two. In a card, the last element whose 2–4 children are all labelled buttons is tagged
+  `data-vau-actions`.
+- **L13 page** (`"page"`, and any dialog not tagged yet): fixed, `inset: 0`, 100vw × 100dvh,
+  safe-area padding, own scroller, no transform.
+- **L13b card**: Vimcal's own box (border, background, radius) centred, width
+  `min(420px, 100vw − 32px)`, `max-height: 100dvh − 32px` with its own scroller (the viewport
+  shrinks with the keyboard, §3). The `data-vau-actions` row is a full-width column, 44 px
+  buttons, in reverse order: primary on top, Cancel at the bottom.
+- **Both**: inline pixel widths inside are capped (`max-width: 100%`), `.flex` rows wrap, except
+  the header row, which never wraps (a long title wraps its text; the close button stays in the
+  top right corner, 44 px target growing outwards).
+- **L14** settings (`#settings_modal-id`, a page): the section list sits above the settings as a
   two-column, 148 px scroller instead of a 210 px side column.
+- Scheduling assistant (`.scheduling-assistant-wrapper`, a page): its people column | timeline row
+  does not wrap, day columns keep their width, the timeline scrolls sideways.
 - **L15** command menu (`.command-center-wrapper`, not a ReactModal): full-screen column, the
   result list takes the remaining height. Back closes it.
 - **L7** event details pop-up (`#POP_UP_CONTAINER_ID.event-pop-up`): full screen, 40 px toolbar targets.
-- **L16** event form (`#event-form`) and availability panel (`#availability-panel`): fixed
-  332 / 360 px columns dropped, the form scroller ends above the sticky Save bar, Save fits the width.
+- **L16** event form (`#event-form`, a side panel) and availability panel (`#availability-panel`):
+  fixed 332 / 360 px columns dropped, the form scroller ends above the sticky Save bar (the panel
+  is `100dvh`, so the bar stays above the keyboard), Save fits the width.
+- **L16 form rows**. Vimcal's mobile mode has two defects of its own in the form:
+  `.event-form-location-wrapper` is `justify-content: space-around` (reset only under
+  `.app-wrapper-desktop`), which centres the location row and the free/busy row; and the
+  free/busy row's icon cell is not rendered in mobile mode, although the card is a two-column
+  grid (`.event-form-icon-input-grid`, `1.5rem min(285px, 100%)`) filled in document order, so
+  every later cell lands in the other column: the free/busy and visibility selects squeezed into
+  the 24 px icon column, the priority and tag icons drawn over them. The bundle starts the rows
+  at the left, makes the grid `30px minmax(0, 1fr)` and lets `#availability-and-visibility-section`
+  span both columns with its own 14 px icon (`::before`, CSS mask), unless an `<svg>` cell
+  directly precedes it (Vimcal rendering the icon again). The grid rules use `body:has()`: the
+  same grid is in the full-page form.
+- Full-page event form ("More options", `#event-form-full-page`, a ReactModal page): one column
+  (its second column follows the first), cards as wide as the scroller, 38 px targets for
+  collapse and close (padding on the `<svg>`, which carries the click handler).
+- **L10** applies inside dialogs too (`body:has()`): the full-page form's content scroller is one
+  of Vimcal's hover-only scrollers.
 - Search view: L9 and §5.4h.
 
 Selectors that are utility classes rather than names (`.absolute.top-5.right-5`, `.flex.justify-end`,
-`.overflow-y-auto`, `.width-1px`) are the fragile ones.
+`.flex.justify-between`, `.margin-left-ten`, `.overflow-y-auto`, `.width-1px`) are the fragile ones.
 
 ### 5.4h `search` — search view on the phone (layout.css L9) [fragile]
 
@@ -976,6 +1022,10 @@ keeps Vimcal in mobile mode), signed in to Vimcal, started with `--remote-debugg
   `Page.addScriptToEvaluateOnNewDocument` with mock boot config + `inject/dev/mock-native.js`
   + `dist/inject.js`, reloads. `--watch` rebuilds and re-injects on file change. This mirrors
   the APK's document-start injection exactly.
+- `--guard` (use it on any real account): every request that is not GET/HEAD/OPTIONS is failed at
+  the network layer, on every host, except an allowlist of Vimcal's read-style POSTs
+  (`GUARD_READ_POSTS`: event listing, busy times, search, sync, metrics). Creating an event is a
+  POST and can e-mail guests, so the default is to block. It prints method and path only.
 - Alternatively install the `.user.js` in a userscript manager.
 - On desktop the mock bridge prints messages to the console and maps `notify.show` to the
   browser's real `Notification`; set `vau:config.forceNotificationShim` to exercise the shim.
@@ -1090,6 +1140,11 @@ A static harness page (`inject/test/harness.html`, synthetic DOM mirroring §5.3
 - `overscroll` (pure): rubber-band offset (resistance, monotonic, bounded, symmetric), ends,
   pull bookkeeping. DOM: a pull past the top moves the scroller and release resets it; sideways
   and inward moves do nothing; nothing is cancelled.
+- `layout`: a small synthetic dialog becomes a centred card (close button beside the wrapped
+  title in the top right corner, buttons stacked full-width, primary on top), stays a card with a
+  drop-down inside, becomes a page when its content is swapped for a long one; a wide or tall
+  dialog is a full-screen page; `modalKind` (pure). Event form: with Vimcal's grid and its missing
+  icon cell, every control sits in the control column, one row per field, nothing overlaps.
 - `menu-extras`: section placement, version label, `open.external`, the settings hotkey.
 - `demo` (pure): deterministic placeholders, date/time detection, address/link scrubbing. DOM:
   titles, calendar names, addresses replaced as they render; unknown pop-up text blurred.

@@ -658,6 +658,146 @@
     },
   });
 
+  /* Synthetic stand-in for a Vimcal ReactModal dialog (EventModalPopup): overlay > content box with
+   * Vimcal's inline centring > wrapper with the dialog's pixel width > header (title | close) + body.
+   * The harness has none of Vimcal's CSS, so the few utility classes involved are defined here. */
+  function buildDialog(o) {
+    if (!document.getElementById('test-dialog-css')) {
+      const st = document.createElement('style');
+      st.id = 'test-dialog-css';
+      st.textContent =
+        '.flex,.display-flex-flex-direction-row{display:flex}.justify-between{justify-content:space-between}.items-start{align-items:flex-start}' +
+        '.margin-left-ten{margin-left:10px}.close-button-wrapper{width:22px;height:22px;display:flex;padding-bottom:5px}' +
+        '.button-row{display:flex;justify-content:flex-end;margin-top:50px}.button-row>button{height:34px;padding:0 12px;margin-right:10px}';
+      document.head.appendChild(st);
+    }
+    const portal = document.createElement('div');
+    portal.className = 'ReactModalPortal';
+    portal.innerHTML =
+      '<div class="ReactModal__Overlay" style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:100">' +
+      '<div class="ReactModal__Content" style="position:absolute;top:50%;left:50%;right:auto;bottom:auto;margin-right:-50%;transform:translate(-50%,-50%);padding:20px;border:1px solid gray;border-radius:14px;overflow:auto;max-height:90vh;background:white">' +
+      '<div style="width:' + o.width + 'px' + (o.height ? ';height:' + o.height + 'px' : '') + '">' +
+      '<div class="flex items-start justify-between mb-2.5"><div class="display-flex-flex-direction-row"><div class="title">' + o.title + '</div></div>' +
+      '<div class="margin-left-ten"><div><div class="close-button-wrapper"><svg width="20" height="20"></svg></div></div></div></div>' +
+      '<div class="body">' + (o.body || '') + '</div></div></div></div>';
+    document.body.appendChild(portal);
+    return portal.querySelector('.ReactModal__Content');
+  }
+  const rectOf = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
+  };
+
+  H.add('layout: a small dialog is a centred card with stacked full-width buttons', {
+    async run(T, VAU) {
+      H.buildHome();
+      const L = VAU.mod('layout');
+      T.eq([L.modalKind(390, 180, 800), L.modalKind(462, 560, 800), L.modalKind(990, 630, 800), L.modalKind(391, 760, 800), L.modalKind(0, 0, 800)], ['card', 'card', 'page', 'page', 'page'], 'modalKind: small boxes are cards, wide or tall ones pages');
+      T.eq([L.modalKind(390, 180, 440), L.modalKind(431, 458, 440)], ['card', 'page'], 'modalKind: with the keyboard up, a card must still fit the screen');
+      const modal = buildDialog({
+        width: 350,
+        title: 'Would you like to send example messages to all of the example guests?',
+        body: '<div class="button-row"><button>Cancel</button><button>Not now</button><button class="primary">Send</button></div>',
+      });
+      T.ok(await T.until(() => modal.getAttribute('data-vau-modal') === 'card'), 'tagged data-vau-modal="card" as it appears');
+      const card = rectOf(modal);
+      const maxW = Math.min(420, window.innerWidth - 32);
+      T.ok(card.width <= maxW && card.width >= Math.min(maxW, 300), 'card width fits the screen with 16 px margins (got ' + card.width + ')');
+      T.ok(Math.abs((card.left + card.right) / 2 - window.innerWidth / 2) <= 1 && Math.abs((card.top + card.bottom) / 2 - window.innerHeight / 2) <= 1, 'centred');
+      T.ok(card.height < window.innerHeight * 0.8 && card.top >= 16, 'not full-screen');
+      const title = rectOf(modal.querySelector('.title'));
+      const close = rectOf(modal.querySelector('.close-button-wrapper'));
+      T.eq([close.width, close.height], [44, 44], 'close button: 44 px target');
+      T.ok(close.left >= title.right && close.top < title.bottom && close.bottom > title.top, 'close button beside the (wrapped) title, not on a line below it');
+      T.ok(close.right <= card.right && close.right >= card.right - 24 && close.top >= card.top && close.top <= card.top + 24, 'close button in the top right corner of the card');
+      const row = modal.querySelector('.button-row');
+      T.ok(row.hasAttribute('data-vau-actions') && L.actionRow(modal) === row, 'button row tagged data-vau-actions');
+      const [cancel, notNow, send] = Array.from(row.children).map(rectOf);
+      T.ok(send.width === cancel.width && send.width === notNow.width && send.width >= card.width - 44, 'buttons are full-width');
+      T.ok(send.left === cancel.left && send.left === notNow.left && send.left >= card.left && send.right <= card.right, 'buttons aligned inside the card');
+      T.ok(send.bottom <= notNow.top && notNow.bottom <= cancel.top, 'stacked, primary (last) on top, Cancel at the bottom');
+      T.ok(Math.min(send.height, notNow.height, cancel.height) >= 44, 'buttons are 44 px high');
+      T.ok(cancel.bottom <= card.bottom, 'nothing below the card');
+
+      // A drop-down opening inside the card must not turn it into a page (nor a change deep inside).
+      const menu = document.createElement('div');
+      menu.style.cssText = 'position:absolute;height:900px;width:100px';
+      modal.querySelector('.body').appendChild(menu);
+      await T.sleep(50);
+      T.eq(modal.getAttribute('data-vau-modal'), 'card', 'still a card with an absolutely positioned menu inside');
+      menu.remove();
+      // Vimcal reuses the dialog for the next question: swapped content is measured again.
+      const big = document.createElement('div');
+      big.style.cssText = 'height:900px';
+      modal.firstElementChild.replaceChild(big, modal.querySelector('.body'));
+      T.ok(await T.until(() => modal.getAttribute('data-vau-modal') === 'page'), 'content swapped for a long body: now a page');
+      T.eq(VAU.mod('layout').openThing(), '.ReactModal__Overlay', 'Back still sees the dialog');
+    },
+  });
+
+  H.add('layout: a large dialog stays a full-screen page', {
+    async run(T) {
+      H.buildHome();
+      const modal = buildDialog({ width: 908, height: 500, title: 'Example settings', body: '<div class="button-row"><button>Cancel</button><button>Save</button></div>' });
+      T.ok(await T.until(() => modal.getAttribute('data-vau-modal') === 'page'), 'tagged data-vau-modal="page"');
+      const r = rectOf(modal);
+      T.eq([r.left, r.top, r.width, r.height], [0, 0, window.innerWidth, window.innerHeight], 'fills the viewport');
+      T.ok(rectOf(modal.firstElementChild).width <= window.innerWidth, 'inner pixel width capped to the screen');
+      T.ok(!modal.querySelector('[data-vau-actions]'), 'button row left alone');
+      const title = rectOf(modal.querySelector('.title'));
+      const close = rectOf(modal.querySelector('.close-button-wrapper'));
+      T.ok(close.left >= title.right && close.top < title.bottom && close.right <= window.innerWidth, 'close button top right, on the title line');
+      const tall = buildDialog({ width: 350, height: 700, title: 'Example list', body: '' });
+      T.ok(await T.until(() => tall.getAttribute('data-vau-modal') === 'page'), 'a narrow but tall dialog is a page too');
+    },
+  });
+
+  H.add('layout: event form rows are icon | control, one row per field', {
+    async run(T) {
+      H.buildHome();
+      // Vimcal's own rules for these (mobile mode): centred rows, and a 24 px | 285 px grid whose
+      // free/busy row has no icon cell (so every later cell shifts by one column).
+      const st = document.createElement('style');
+      st.textContent =
+        '.event-form-icon-input-grid{align-items:center;display:grid;grid-gap:4px 0;grid-template:max-content max-content 1fr/1.5rem min(285px,100%)}' +
+        '.event-form-location-wrapper{display:flex;flex-direction:row;justify-content:space-around}' +
+        '.event-form-email-color-section{display:flex;justify-content:space-around}.ctl{height:34px}.location-input{width:160px;margin-left:20px}';
+      document.head.appendChild(st);
+      const form = document.createElement('div');
+      form.id = 'event-form';
+      form.style.cssText = 'width:360px';
+      const icon = '<svg width="14" height="14"></svg>';
+      form.innerHTML =
+        '<div class="event-form-location-wrapper loc">' + icon + '<div class="location-input-and-suggestions-container"><input class="location-input"></div></div>' +
+        '<div class="event-form-icon-input-grid">' +
+        icon + '<div class="event-form-email-color-section ctl"><div style="width:88px"></div><div style="flex-grow:1"></div></div>' +
+        '<div id="availability-and-visibility-section"><div class="event-form-location-wrapper event-form-availability-visibility ctl"><div style="width:88px"></div><div style="width:120px"></div></div></div>' +
+        icon + '<div class="ctl prio" style="width:144px"></div>' +
+        '<div class="tagicon" style="width:13px;height:13px"></div><div class="ctl tags"></div></div>';
+      document.getElementById('event-panel-wrapper').appendChild(form);
+      const grid = rectOf(form.querySelector('.event-form-icon-input-grid'));
+      const kids = Array.from(form.querySelector('.event-form-icon-input-grid').children).map(rectOf);
+      const [calIcon, cal, avail, prioIcon, prio, tagIcon, tags] = kids;
+      T.eq([calIcon.left, prioIcon.left, tagIcon.left], [grid.left, grid.left, grid.left], 'icons in the left column');
+      T.ok(cal.left === prio.left && cal.left === tags.left && cal.left >= calIcon.right, 'controls start in the second column, right of the icons');
+      T.eq([cal.right, tags.right], [grid.right, grid.right], 'controls take the rest of the width');
+      T.eq([avail.left, avail.right], [grid.left, grid.right], 'free/busy row spans the grid');
+      const before = getComputedStyle(form.querySelector('#availability-and-visibility-section'), '::before');
+      T.eq([before.width, before.height], ['14px', '14px'], 'free/busy row draws its own 14 px icon');
+      T.eq(rectOf(form.querySelector('.event-form-availability-visibility')).left, cal.left, 'free/busy controls line up with the other controls');
+      T.ok(cal.bottom <= avail.top && avail.bottom <= prio.top && prio.bottom <= tags.top, 'one row per field, top to bottom');
+      T.ok(avail.bottom <= prioIcon.top, 'no icon drawn over the free/busy row');
+      T.ok(prio.width === 144 && rectOf(form.querySelector('.event-form-availability-visibility > div + div')).width === 120, 'controls keep their size (none squeezed into the icon column)');
+      const loc = rectOf(form.querySelector('.loc'));
+      T.eq(rectOf(form.querySelector('.loc > svg')).left, loc.left, 'location icon at the left edge');
+      T.eq(rectOf(form.querySelector('.location-input')).right, loc.right, 'location input takes the rest of the row');
+      // If Vimcal renders the row's icon itself, the bundle adds nothing.
+      form.querySelector('#availability-and-visibility-section').insertAdjacentHTML('beforebegin', icon);
+      T.eq(getComputedStyle(form.querySelector('#availability-and-visibility-section'), '::before').content, 'none', 'no second icon when Vimcal renders one');
+      T.eq(rectOf(form.querySelector('#availability-and-visibility-section')).left, rectOf(form.querySelector('.event-form-email-color-section')).left, 'and the row sits in the control column');
+    },
+  });
+
   H.add('search: results list only; a tap opens the preview as a page, Back returns to the list', {
     async run(T, VAU) {
       const root = H.buildHome();

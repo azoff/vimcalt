@@ -13,8 +13,10 @@ scripts and emulation when the client detaches, so the tool stays attached until
 Ctrl-C (use --once to inject a single reload and exit).
 
   --phone     emulate a Pixel-class phone (412x915 CSS px, DPR 2.625, touch, mobile)
-  --guard     block PATCH/PUT/DELETE to the Vimcal API at the network layer and
-              print method + path (never query strings or bodies) of other writes
+  --guard     block every request that is not a read at the network layer, on every host:
+              all PATCH/PUT/DELETE and every POST except Vimcal's known read-style POSTs
+              (GUARD_READ_POSTS: event listing, search, sync, metrics). Prints method +
+              path of what it blocks or lets through (never query strings or bodies)
   --watch     rebuild and re-inject when inject/ changes
   --selftest  run the bundle self-tests (inject/test) in a temporary tab on a private
               origin; every request is served locally or blocked, nothing reaches Vimcal
@@ -197,11 +199,12 @@ class CDP:
                 self.events.append(msg)
 
     def poll(self, timeout):
-        """Return buffered events plus whatever arrives within `timeout` seconds."""
+        """Return buffered events, or wait up to `timeout` seconds for the next ones. Returns as
+        soon as something has arrived (the guard holds every request until it is answered)."""
         out, self.events = self.events, []
         deadline = time.time() + timeout
         while True:
-            left = deadline - time.time()
+            left = 0.005 if out else deadline - time.time()
             if left <= 0:
                 return out
             raw = self.ws.recv(left)
@@ -281,12 +284,39 @@ def emulate_phone(cdp, session):
     cdp.call("Emulation.setUserAgentOverride", {"userAgent": PHONE_UA.format(major=major), "platform": "Linux armv8l"}, session)
 
 
+# Requests the guard lets through although they are not GET/HEAD/OPTIONS: Vimcal's read-style POSTs
+# (exact paths on the API host). Everything else that is not a read is blocked, on every host:
+# creating an event is a POST and can email real guests.
+GUARD_READ_POSTS = frozenset(
+    [
+        "/app/v2/calendars/events",  # event listing for a date range
+        "/app/v2/calendars/fetch_temporary_events",  # other people's busy times (scheduling assistant)
+        "/app/v2/calendars/fetch_temporary_preview_events",
+        "/app/v2/events/search",
+        "/app/v2/events/enriched_companies",
+        "/app/v2/contacts/enriched",
+        "/app/v2/initial_connected_users_sync",
+        "/app/v2/users/start_webhooks",
+        "/app/v2/users/user-metrics",
+        "/app/v1/metrics",
+        "/app/v1/metrics/e",
+    ]
+)
+GUARD_READ_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def guard_allows(method, url):
+    """True if the guard lets this request reach the network."""
+    if method.upper() in GUARD_READ_METHODS:
+        return True
+    u = urllib.parse.urlparse(url)
+    if u.scheme not in ("http", "https"):
+        return True  # data:, blob: … never leave the browser
+    return method.upper() == "POST" and u.hostname == API_HOST and u.path.rstrip("/") in GUARD_READ_POSTS
+
+
 def enable_guard(cdp, session):
-    cdp.call(
-        "Fetch.enable",
-        {"patterns": [{"urlPattern": f"https://{API_HOST}/*", "requestStage": "Request"}]},
-        session,
-    )
+    cdp.call("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]}, session)
 
 
 def _key_shape(body):
@@ -306,13 +336,14 @@ def handle_guard_event(cdp, ev, session):
     p = ev["params"]
     req = p["request"]
     method = req["method"]
-    path = urllib.parse.urlparse(req["url"]).path
-    if method in ("PATCH", "PUT", "DELETE"):
-        print(f"[guard] BLOCKED {method} {path} body keys: {_key_shape(req.get('postData'))}", flush=True)
+    u = urllib.parse.urlparse(req["url"])
+    if not guard_allows(method, req["url"]):
+        # Method, host and path only: never query strings, never bodies (key names at most).
+        print(f"[guard] BLOCKED {method} {u.hostname}{u.path} body keys: {_key_shape(req.get('postData'))}", flush=True)
         cdp.send("Fetch.failRequest", {"requestId": p["requestId"], "errorReason": "BlockedByClient"}, session)
         return
-    if method not in ("GET", "HEAD", "OPTIONS"):
-        print(f"[guard] passed {method} {path}", flush=True)
+    if method not in GUARD_READ_METHODS and u.scheme in ("http", "https"):
+        print(f"[guard] passed {method} {u.path}", flush=True)
     cdp.send("Fetch.continueRequest", {"requestId": p["requestId"]}, session)
 
 
@@ -349,7 +380,7 @@ def run_dev(args):
         print("[dev-inject] emulating phone 412x915 @2.625, touch", flush=True)
     if args.guard:
         enable_guard(cdp, session)
-        print("[dev-inject] guard on: API PATCH/PUT/DELETE blocked", flush=True)
+        print("[dev-inject] guard on: every write blocked (POST allowlist: read-style API calls only)", flush=True)
 
     boot = {
         "shellApi": 1,
