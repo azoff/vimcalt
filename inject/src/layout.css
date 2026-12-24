@@ -171,6 +171,17 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex.justify-
 /* [fragile: utility classes] the close button's absolute wrapper */
 body:has(#layout.app-wrapper-mobile) .ReactModal__Content > div > .flex > .absolute.top-5.right-5 { top: calc(6px + env(safe-area-inset-top)); right: 6px; z-index: 2; }
 
+/* Vimcal's click-outside catcher for a picker opened inside a dialog (.layout-over-lay: fixed,
+   left: -10000px to right: 0) must keep its width, or it lies off-screen and a tap beside the
+   picker lands on the form under it instead of closing the picker. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content .layout-over-lay { max-width: none !important; }
+
+/* Drop-downs (react-select) that share a row: Vimcal gives them flex-basis 0 and their value is
+   clipped, so in a row that no longer fits they shrink to the arrow ("Add notifications" for an
+   all-day event: type | number | unit | "before at" | time in 338 px) and their menu, as wide as
+   the control, clips its options. A floor of 120 px makes the row wrap instead. */
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content:not([data-vau-modal="measure"]) :where(.flex, .display-flex-flex-direction-row) > [class*="-container"]:has(> [class*="-control"]) { min-width: 120px; }
+
 /* Scheduling assistant (a page): a fixed column of people | a sideways-scrolling timeline. Its rows
    must not wrap and its day columns keep their own width, or the timeline stacks into one
    endless column. */
@@ -281,3 +292,31 @@ body:has(#layout.app-wrapper-mobile) #event-form-full-page .event-form-box-conta
 .hover-hint-container, .dark-hover-hint-container, .hover-hint-with-label-container,
 .hover-hint-with-label-shortcut, .shortcut-hover-hint-text, .shortcut-suggestion-hint-location,
 .hover-visibility-hint, .helper-hints, .layout-shortcuts-legend-container { display: none !important; }
+
+/* L19: date picker of the event form, the full-page form, the scheduling assistant and the
+   multi-event editor (.event-form-select-date-modal: a month grid with a title and a close X).
+   Vimcal fixes it left of the 360 px form panel (right: 362px), i.e. off the left edge of a phone.
+   A centred card instead, over a scrim (the huge shadow), with 44 px rows and targets. */
+body:has(#layout.app-wrapper-mobile) .event-form-select-date-modal {
+  position: fixed !important; inset: 50% auto auto 50% !important; transform: translate(-50%, -50%) !important; margin: 0 !important;
+  box-sizing: border-box; width: min(380px, calc(100vw - 32px)) !important; max-width: none !important;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden auto; overscroll-behavior: contain;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .4) !important;
+}
+body:has(#layout.app-wrapper-mobile) .event-form-select-date-modal .home-view-monthly-calendar-width { width: 100% !important; max-width: none !important; padding-inline: 0; box-sizing: border-box; }
+body:has(#layout.app-wrapper-mobile) .event-form-select-date-modal .react-calendar { width: 100% !important; max-width: none !important; }
+body:has(#layout.app-wrapper-mobile) :is(.event-form-select-date-modal, .ReactModal__Content) .react-calendar__tile { min-height: 44px; }
+body:has(#layout.app-wrapper-mobile) .event-form-select-date-modal .monthly-modal-close { box-sizing: content-box; padding: 12px; top: 3px; right: 8px; }
+body:has(#layout.app-wrapper-mobile) :is(.event-form-select-date-modal, .ReactModal__Content) .home-view-monthly-calendar-width > .flex svg.clickable-icon { box-sizing: content-box; padding: 14px 10px; margin: -14px 0; }
+/* Time pickers (react-datepicker, time only: an 85 px list of 30 px rows under the field):
+   44 px rows, wide enough for a 12-hour time, never taller than 40 % of what the keyboard leaves. */
+body:has(#layout.app-wrapper-mobile) .react-datepicker--time-only .react-datepicker__time-container,
+body:has(#layout.app-wrapper-mobile) .react-datepicker--time-only .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box { width: 124px; }
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content :is(.react-datepicker-popper, .react-datepicker-popper div) { max-width: none !important; }
+body:has(#layout.app-wrapper-mobile) .react-datepicker--time-only .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list {
+  height: min(264px, 40dvh) !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+body:has(#layout.app-wrapper-mobile) .react-datepicker--time-only .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item {
+  box-sizing: border-box; height: 44px; padding: 0 10px; line-height: 44px; font-size: 14px;
+}
+body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] .react-datepicker--time-only .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list { height: min(176px, 40dvh) !important; }

@@ -3,7 +3,8 @@
  *
  * Everything personal that is visible is replaced on render, before paint (a MutationObserver
  * runs before the frame is drawn): event titles, calendar names, people, e-mail addresses,
- * links, avatars. In event panels, search and the agenda, text that is not recognised as a
+ * links, avatars. In event panels (the full-page form and its scheduling assistant included),
+ * search and the agenda, text that is not recognised as a
  * date/time is overwritten with filler of the same length and blurred, so a screenshot holds
  * nothing to read back out of the blur. Field values are blurred. Display only: nothing is
  * sent anywhere and the account is never touched.
@@ -90,12 +91,16 @@ VAU.define('demo', function () {
     ['[id^="vau-"]', 'keep'],
     ['.rbc-event, .rbc-show-more, .agenda-next-event-summary, .expanded-event-header-has-title', 'title'],
     ['.truncate-resource-title, .rbc-row-resource', 'person'],
-    ['.side-menu-calendar-calendar-text, .react-calendar, .up-next-section', 'keep'],
+    ['.side-menu-calendar-calendar-text, .react-calendar, .up-next-section, .monthly-modal-title', 'keep'],
+    // Scheduling assistant: the people column (one name or address per row).
+    ['.scheduling-assistant-wrapper .cell-height .truncate', 'person'],
     ['.calendar-list-container', 'calendar'],
     ['.side-menu-contacts-wrapper, #view-accounts-button', 'self'],
     ['#settings_modal-id img + span, #settings_modal-id .truncate', 'self'],
     ['.expanded-event-main-pane > .flex.justify-end, .event-form-section-header, #vau-search-bar', 'keep'],
-    ['#POP_UP_CONTAINER_ID, #event-panel-wrapper, .search-view-panel, .render-agenda-content, .command-center-wrapper [class*="event"]', 'opaque'],
+    // The full-page form's tabs (Event | Scheduling Assistant).
+    ['#event-form-full-page > .flex.justify-between', 'keep'],
+    ['#POP_UP_CONTAINER_ID, #event-panel-wrapper, #event-form-full-page, .scheduling-assistant-wrapper, .search-view-panel, .render-agenda-content, .command-center-wrapper [class*="event"]', 'opaque'],
   ];
   const AVATAR =
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%236b7a99'/%3E%3Ctext x='20' y='26' font-family='sans-serif' font-size='17' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E\")";

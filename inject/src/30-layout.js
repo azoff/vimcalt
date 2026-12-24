@@ -123,6 +123,44 @@ VAU.define('layout', function () {
     return null;
   }
 
+  // Pickers that open over a form or dialog (layout.css L19). Escape would close the dialog under
+  // them as well (and the full-page form then asks whether to discard), so each is closed its own
+  // way: the date picker by taking the focus off its field and then its X (the X alone does
+  // nothing while the field has the focus), a time list by a press outside it, a drop-down menu by
+  // taking the focus off its input.
+  const DATE_PICKER = '.event-form-select-date-modal';
+  const TIME_PICKER = '.react-datepicker-popper';
+  const SELECT_MENU = '[class*="css-"][class$="-menu"]';
+
+  function firstVisible(sel) {
+    for (const el of document.querySelectorAll(sel)) if (visible(el)) return el;
+    return null;
+  }
+
+  /** Close an open date picker, time list or drop-down menu. Returns true if there was one. */
+  function closePicker() {
+    const active = document.activeElement;
+    const focused = !!active && active !== document.body;
+    const date = firstVisible(DATE_PICKER);
+    if (date) {
+      const x = date.querySelector('.monthly-modal-close');
+      if (!x && !focused) return false;
+      if (focused) active.blur();
+      if (x) x.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+      return true;
+    }
+    if (firstVisible(TIME_PICKER)) {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+      return true;
+    }
+    const menu = firstVisible(SELECT_MENU);
+    if (menu && focused && menu.parentElement && menu.parentElement.contains(active)) {
+      active.blur();
+      return true;
+    }
+    return false;
+  }
+
   /** Close the top-most panel/modal/menu. Returns true if something was open. */
   function back() {
     const vs = VAU.api['view-switcher'];
@@ -130,6 +168,7 @@ VAU.define('layout', function () {
       vs.closeSheet();
       return true;
     }
+    if (closePicker()) return true;
     const sel = openThing();
     // An opened search result is a page over the results: back returns to the list.
     const search = VAU.mod('search');
@@ -141,7 +180,10 @@ VAU.define('layout', function () {
       return true;
     }
     if (!sel) return false;
-    VAU.pressEscape();
+    // A dialog listens for Escape on its own box: if the focus is elsewhere (e.g. after a picker
+    // inside it was closed), send it there.
+    const top = sel === '.ReactModal__Overlay' ? modals[modals.length - 1] : null;
+    VAU.pressEscape(top && !top.contains(document.activeElement) ? top : undefined);
     return true;
   }
 
@@ -158,5 +200,5 @@ VAU.define('layout', function () {
     });
   }
 
-  return { back, openThing, SIDE_MENU, sizeModal, sizeModals, modalKind, actionRow };
+  return { back, openThing, closePicker, SIDE_MENU, sizeModal, sizeModals, modalKind, actionRow };
 });

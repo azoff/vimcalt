@@ -184,10 +184,11 @@ VAU.keepIn = function (el, hostSelector, place) {
   });
 };
 
-/** Send Escape to the page (Vimcal closes its top-most panel/modal/menu on it). */
-VAU.pressEscape = function () {
+/** Send Escape to the page (Vimcal closes its top-most panel/modal/menu on it): to `to` if
+ * given, else to the focused element, else to the document. */
+VAU.pressEscape = function (to) {
   const init = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, composed: true };
-  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  const target = to || (document.activeElement && document.activeElement !== document.body ? document.activeElement : document);
   for (const type of ['keydown', 'keyup']) {
     const ev = new KeyboardEvent(type, init);
     for (const [k, v] of [['keyCode', 27], ['which', 27]]) {

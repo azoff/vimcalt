@@ -484,7 +484,8 @@ Later rules (see `inject/src/layout.css` for all of them): L6 toolbar fit with a
 L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:hover` (side
 menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
 drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b),
-**L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c).
+**L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c),
+**L18** no hover hints, **L19** date and time pickers (§5.4f).
 
 Notes for the implementer:
 
@@ -499,7 +500,8 @@ Notes for the implementer:
   alone. Never spoof `innerWidth` (that would flip Vimcal into desktop mode).
 - Back handling: on `back` from native, if `#event-panel-wrapper.event-panel-on`, a modal, or
   the open side menu exists, dispatch an `Escape` keydown on `document` and report
-  `handled: true`; otherwise `handled: false`.
+  `handled: true`; otherwise `handled: false`. An open date picker, time list or drop-down menu
+  is closed first, without Escape (§5.4f).
 
 ### 5.4 `view-switcher` — replace the hidden view selector [fragile]
 
@@ -599,7 +601,7 @@ component found through the fiber of `#layout`; success = `#settings_modal-id` e
 shell version) posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
 it with `ACTION_VIEW`; desktop fallback `window.open`).
 
-### 5.4f Modals on the phone (layout.css L7, L13–L16; `30-layout`) [fragile]
+### 5.4f Modals on the phone (layout.css L7, L13–L16, L19; `30-layout`) [fragile]
 
 Vimcal's dialogs are ReactModal instances (`.ReactModal__Overlay > .ReactModal__Content`,
 portalled to `<body>`, hence `body:has(#layout.app-wrapper-mobile)`), almost all through one
@@ -658,6 +660,39 @@ its own line and the buttons in a corner above an empty screen.
   collapse and close (padding on the `<svg>`, which carries the click handler).
 - **L10** applies inside dialogs too (`body:has()`): the full-page form's content scroller is one
   of Vimcal's hover-only scrollers.
+- **Drop-downs sharing a row** (L13). Vimcal's react-select containers in a row are
+  `flex: 1 1 0` and clip their value, so in a row that no longer fits they shrink to the arrow
+  instead of wrapping, and their menu (as wide as the control) clips its options. Seen in "Add
+  notifications" for an all-day event: type | number | unit | "before at" | time is 502 px wide
+  in Vimcal, 338 px in the card. Any react-select container (`[class*="-container"]` with a
+  `[class*="-control"]` child) that is a child of a `.flex` row in a dialog gets
+  `min-width: 120px`: the row wraps (type | number | unit, then "before at" | time), values and
+  menu options are not cut.
+- **Click-outside catcher** (L13). A picker opened inside a dialog comes with
+  `.layout-over-lay` (fixed, inline `left: -10000px`, `right: 0`), which closes it on a tap
+  beside it. The cap on widths inside dialogs (`max-width: 100%`) made it one screen wide at
+  −10000 px, so taps landed on the form instead. It is exempt (`max-width: none`), as are
+  react-datepicker poppers (a time list was as narrow as its field).
+- **L19 date picker** (`.event-form-select-date-modal`: title, close X, month grid; used by the
+  event form, the full-page form, the scheduling assistant and the multi-event editor). Vimcal
+  places it `position: fixed; top: 100px; right: 362px`, i.e. left of the 360 px desktop form
+  panel: on a 412 px screen only its right 50 px were visible. On the phone it is a centred
+  card, `min(380px, 100vw − 32px)` wide, never taller than the viewport (own scroller), over a
+  scrim (`box-shadow: 0 0 0 100vmax`), with 44 px day rows and 44 px targets for the X and the
+  month arrows. Taps beside it hit Vimcal's `.layout-over-lay` and close it. Month grids shown
+  inside a dialog (custom repeat: "ends on") get the same 44 px rows.
+- **L19 time lists** (react-datepicker, `.react-datepicker--time-only`: 85 px wide, 30 px rows,
+  under the field): 124 px wide, 44 px rows, height `min(264px, 40dvh)` (176 px inside a card,
+  so the list stays within it).
+- **Back and pickers** (`layout.closePicker()`, called first by `layout.back()`). Escape with a
+  picker open also reaches the dialog under it: the "Add notifications" card closes with its
+  menu, the full-page form asks whether to discard. So Back closes a visible date picker by
+  blurring its field and then "clicking" its X (Vimcal ignores the X while the field has the
+  focus), a time list (`.react-datepicker-popper`) by a `mousedown` on `<body>`
+  (react-datepicker's click-outside), a react-select menu (`[class*="css-"][class$="-menu"]`
+  with the focus in its container) by blurring its input. The next Back sends Escape; when the
+  focus is not inside the top-most dialog, it is dispatched on that dialog's box (ReactModal
+  listens there, not on `document`).
 - Search view: L9 and §5.4h.
 
 Selectors that are utility classes rather than names (`.absolute.top-5.right-5`, `.flex.justify-end`,
@@ -702,6 +737,10 @@ the same title; calendar-list names → "Work", "Personal", …; split-view owne
 `you@example.com` / `https://example.com`. In the event pop-up, event/availability panel,
 search view and agenda, any other text that is not a date/time is overwritten with same-length
 filler and blurred (`.vau-demo-blur`), so nothing real sits under the blur.
+The full-page event form (`#event-form-full-page`, a dialog outside the panels) is treated the
+same way, its tab row excepted; in its scheduling assistant the people column
+(`.scheduling-assistant-wrapper .cell-height .truncate`) gets placeholder names. The date
+picker's title (`.monthly-modal-title`) is a fixed label and stays readable.
 Field values and select values are blurred by CSS; every image that is not part of Vimcal's
 own shell is drawn as a generic initial avatar. Display only. Pure text functions in
 `VAU.demoText`.
@@ -1145,9 +1184,16 @@ A static harness page (`inject/test/harness.html`, synthetic DOM mirroring §5.3
   drop-down inside, becomes a page when its content is swapped for a long one; a wide or tall
   dialog is a full-screen page; `modalKind` (pure). Event form: with Vimcal's grid and its missing
   icon cell, every control sits in the control column, one row per field, nothing overlaps.
+  Date picker: with Vimcal's placement (`right: 362px`) it is a centred card fully on screen in
+  the form and in a page dialog, seven days a row, 44 px rows and close target; the
+  click-outside catcher covers the screen inside a dialog; Back closes it (focus off the field,
+  then its X), a time list (press outside) and a drop-down menu (blur) without Escape, and the
+  next Escape goes to the dialog box. "Add notifications" row: drop-downs keep ≥ 120 px, the row
+  wraps inside the card, values and menus are not cut; time lists have 44 px rows.
 - `menu-extras`: section placement, version label, `open.external`, the settings hotkey.
 - `demo` (pure): deterministic placeholders, date/time detection, address/link scrubbing. DOM:
-  titles, calendar names, addresses replaced as they render; unknown pop-up text blurred.
+  titles, calendar names, addresses replaced as they render; unknown pop-up text blurred;
+  scheduling-assistant people replaced, other full-page form text blurred.
 - `notifications`: `permission`, both `requestPermission` forms, `onclick` and
   `addEventListener("click")` both fire on `notify.click`, `close()`.
 - `auth-relay`: rewrites only with boot flag, only matching bodies, at most twice.

@@ -494,8 +494,21 @@
       pop.id = 'POP_UP_CONTAINER_ID';
       pop.innerHTML = '<p class="who">Somebody Unknown</p><p class="mail">user@example.org</p><p class="when">9:00 – 9:30am</p><p class="mixed">Somebody Else (user@example.org)</p>';
       document.body.appendChild(pop);
+      // Scheduling assistant (inside the full-page form, a dialog outside the panels).
+      const page = document.createElement('div');
+      page.id = 'event-form-full-page';
+      page.innerHTML =
+        '<div class="flex justify-between"><div class="tab">Scheduling Assistant</div></div>' +
+        '<div class="scheduling-assistant-wrapper w-full"><div><div class="cell-height truncate label">Mutual availability</div>' +
+        '<div class="cell-height"><div><div class="truncate name">Somebody Unknown</div><div class="status">Available</div></div><div class="slot">Thursday 09:00</div></div>' +
+        '<div class="cell-height"><div><div class="truncate name2">user@example.org</div></div></div></div></div>' +
+        '<div class="other">Somebody Else</div>';
+      document.body.appendChild(page);
       await T.sleep(30);
       T.ok(document.documentElement.classList.contains('vau-demo'), 'html.vau-demo');
+      T.ok(VAU.demoText.PEOPLE.includes(page.querySelector('.name').textContent) && VAU.demoText.PEOPLE.includes(page.querySelector('.name2').textContent), 'scheduling assistant: people replaced by placeholder names');
+      T.eq([page.querySelector('.tab').textContent, page.querySelector('.slot').textContent], ['Scheduling Assistant', 'Thursday 09:00'], 'its tabs and times are kept');
+      T.ok(page.querySelector('.other').classList.contains('vau-demo-blur') && page.querySelector('.label').classList.contains('vau-demo-blur'), 'other text in the full-page form is blurred');
       const title = grid.querySelector('.rbc-event-content').textContent;
       T.ok(title !== 'Example Event' && VAU.demoText.TITLES.includes(title), 'event title replaced');
       T.eq(grid.querySelector('.rbc-event-label').textContent, '9:00 – 9:30', 'its time is kept');
@@ -749,6 +762,170 @@
       T.ok(close.left >= title.right && close.top < title.bottom && close.right <= window.innerWidth, 'close button top right, on the title line');
       const tall = buildDialog({ width: 350, height: 700, title: 'Example list', body: '' });
       T.ok(await T.until(() => tall.getAttribute('data-vau-modal') === 'page'), 'a narrow but tall dialog is a page too');
+    },
+  });
+
+  /* Synthetic stand-in for Vimcal's month-grid date picker (.event-form-select-date-modal) with
+   * Vimcal's own placement: fixed, left of the 360 px form panel. */
+  function buildDatePicker(parent) {
+    if (!document.getElementById('test-picker-css')) {
+      const st = document.createElement('style');
+      st.id = 'test-picker-css';
+      st.textContent =
+        '.event-form-select-date-modal{position:fixed;top:100px;right:362px;padding:8px;z-index:5;border:1px solid gray;background:white}' +
+        '.monthly-modal-close{position:absolute;top:15px;right:20px}.monthly-modal-title{position:absolute;top:15px;left:20px}' +
+        '.home-view-monthly-calendar-width{width:345px}.react-calendar__month-view__days{display:flex;flex-wrap:wrap}' +
+        '.react-calendar__tile{flex:0 0 14.2857%;height:30px;padding:0;border:0}.layout-over-lay{position:fixed;inset:0}';
+      document.head.appendChild(st);
+    }
+    const host = document.createElement('div');
+    let tiles = '';
+    for (let i = 1; i <= 35; i++) tiles += '<button class="react-calendar__tile">' + i + '</button>';
+    host.innerHTML =
+      '<div class="layout-over-lay" style="z-index: 3; left: -10000px;"></div>' +
+      '<div class="event-form-start-date event-form-select-date-modal">' +
+      '<svg class="clickable-icon monthly-modal-close" width="20" height="20"></svg><div class="monthly-modal-title">Select Start Date</div>' +
+      '<div style="margin-top:30px;padding-top:10px"><div class="home-view-monthly-calendar-width">' +
+      '<div class="react-calendar"><div class="react-calendar__month-view__days">' + tiles + '</div></div></div></div></div>';
+    parent.appendChild(host);
+    return host.querySelector('.event-form-select-date-modal');
+  }
+
+  H.add('layout: the date picker is a centred card on screen, its click-outside catcher covers the screen', {
+    async run(T) {
+      H.buildHome();
+      const W = window.innerWidth;
+      const check = (picker, where) => {
+        const r = rectOf(picker);
+        T.ok(r.left >= 16 && r.right <= W - 16 && r.top >= 0 && r.bottom <= window.innerHeight, where + ': fully on screen, 16 px clear of the sides (got ' + r.left + '..' + r.right + ' of ' + W + ')');
+        T.ok(Math.abs((r.left + r.right) / 2 - W / 2) <= 1 && Math.abs((r.top + r.bottom) / 2 - window.innerHeight / 2) <= 1, where + ': centred');
+        T.ok(r.width >= Math.min(300, W - 32), where + ': uses the width (got ' + r.width + ')');
+        const tiles = Array.from(picker.querySelectorAll('.react-calendar__tile')).map(rectOf);
+        T.ok(tiles.every((t) => t.height >= 44 && t.width >= 36 && t.left >= r.left && t.right <= r.right), where + ': 44 px rows, every day inside the card');
+        T.eq(new Set(tiles.map((t) => t.top)).size, 5, where + ': still seven days a row');
+        const close = rectOf(picker.querySelector('.monthly-modal-close'));
+        T.ok(close.width >= 44 && close.height >= 44 && close.right <= r.right && close.top >= r.top, where + ': close button has a 44 px target inside the card');
+        const hit = document.elementFromPoint(Math.round((close.left + close.right) / 2), Math.round((close.top + close.bottom) / 2));
+        T.ok(hit === picker.querySelector('.monthly-modal-close'), where + ': close button is on top');
+      };
+      const form = document.createElement('div');
+      form.id = 'event-form';
+      document.getElementById('event-panel-wrapper').appendChild(form);
+      const inForm = buildDatePicker(form);
+      check(inForm, 'event form');
+      inForm.parentElement.remove();
+
+      // In the full-page form (a page dialog): same card, and Vimcal's click-outside catcher
+      // (left: -10000px to right: 0) keeps covering the screen, so a tap beside the picker
+      // closes it instead of landing on the form.
+      const modal = buildDialog({ width: 908, height: 500, title: 'Example form', body: '<button class="under" style="width:100%;height:400px">Save</button>' });
+      T.ok(await T.until(() => modal.getAttribute('data-vau-modal') === 'page'), 'page dialog');
+      const inPage = buildDatePicker(modal.querySelector('.body'));
+      check(inPage, 'full-page form');
+      const catcher = modal.querySelector('.layout-over-lay');
+      const card = rectOf(inPage);
+      for (const [x, y] of [[8, 8], [W - 8, 8], [Math.round(W / 2), Math.max(4, card.top - 8)], [8, window.innerHeight - 8]]) {
+        T.ok(document.elementFromPoint(x, y) === catcher, 'a tap at ' + x + ',' + y + ' (beside the picker) hits the click-outside catcher');
+      }
+
+      // Back closes the picker by taking the focus off its date field and "clicking" its X (in
+      // Vimcal the X alone does nothing while the field is focused); no Escape, which would close
+      // the form under it as well.
+      let escapes = 0;
+      let closes = 0;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') escapes++;
+      });
+      const field = document.createElement('input');
+      modal.querySelector('.body').prepend(field);
+      field.focus();
+      inPage.querySelector('.monthly-modal-close').addEventListener('click', () => {
+        if (document.activeElement !== field) closes++;
+        inPage.parentElement.remove();
+      });
+      H.nativeSend({ t: 'back', id: 7 });
+      T.eq([closes, escapes, H.postsOf('back.result').map((r) => r.handled)], [1, 0, [true]], 'Back: focus off the date field, then the picker\'s X; no Escape sent');
+      // A time list closes on a press outside it, a drop-down menu when its input loses the focus.
+      const pop = document.createElement('div');
+      pop.className = 'react-datepicker-popper';
+      pop.style.cssText = 'width:100px;height:100px';
+      modal.querySelector('.body').appendChild(pop);
+      let downs = 0;
+      document.addEventListener('mousedown', (e) => {
+        if (e.target === document.body) downs++;
+        pop.remove();
+      });
+      H.nativeSend({ t: 'back', id: 8 });
+      T.eq([downs, escapes], [1, 0], 'Back: time list closed by a press outside, no Escape');
+      const sel = document.createElement('div');
+      sel.className = 'css-abc123-container';
+      sel.innerHTML = '<div class="css-abc123-control"><input></div><div class="css-abc123-menu" style="height:60px">days</div>';
+      modal.querySelector('.body').appendChild(sel);
+      sel.querySelector('input').focus();
+      T.ok(document.activeElement === sel.querySelector('input'), 'drop-down input focused');
+      H.nativeSend({ t: 'back', id: 9 });
+      T.ok(escapes === 0 && document.activeElement !== sel.querySelector('input'), 'Back: focus taken off the drop-down (closes its menu), no Escape');
+      sel.remove();
+      let onDialog = 0;
+      modal.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && e.keyCode === 27) onDialog++;
+      });
+      H.nativeSend({ t: 'back', id: 10 });
+      T.eq([escapes, onDialog, document.activeElement === document.body], [1, 1, true], 'Back again: Escape is sent to the dialog box, though the focus is not in it');
+    },
+  });
+
+  H.add('layout: drop-downs sharing a dialog row keep a readable width (the row wraps), time lists have 44 px rows', {
+    async run(T) {
+      H.buildHome();
+      // Vimcal's "Add notifications" for an all-day event: type | number | unit | "before at" | time,
+      // 502 px wide. The drop-downs are flex: 1 1 0 with a clipped value, so they shrink to nothing.
+      const st = document.createElement('style');
+      st.textContent =
+        '.gap-2{gap:8px}.items-center{align-items:center}.css-a-container{position:relative;box-sizing:border-box;flex-grow:1.2;flex-basis:0}' +
+        '.css-b-container{position:relative;box-sizing:border-box;flex-grow:1;flex-basis:0}' +
+        '.css-x-control{display:flex;min-height:34px;box-sizing:border-box;border:1px solid gray}.css-x-value{flex:1 1 0%;overflow:hidden;white-space:nowrap;padding:2px 8px}' +
+        '.css-x-ind{width:30px;flex:none}.css-x-menu{position:absolute;top:100%;width:100%;box-sizing:border-box}.css-x-option{padding:8px 12px;box-sizing:border-box;width:100%}' +
+        '.num{width:71px;height:34px;flex:none}.at{white-space:nowrap}.time{width:70px;height:40px}' +
+        '.react-datepicker__time-container{width:85px}.react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box{width:85px}' +
+        '.react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list{height:209px;overflow-y:scroll;margin:0;padding:0;list-style:none}' +
+        '.react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item{height:30px;padding:5px 10px;white-space:nowrap}';
+      document.head.appendChild(st);
+      const select = (cls, value, options) =>
+        '<div class="' + cls + '"><div class="css-x-control"><div class="css-x-value">' + value + '</div><div class="css-x-ind"></div></div>' +
+        '<div class="css-x-menu">' + options.map((o) => '<div class="css-x-option"><span>' + o + '</span></div>').join('') + '</div></div>';
+      let times = '';
+      for (let h = 0; h < 24; h++) times += '<li class="react-datepicker__time-list-item">' + String(h).padStart(2, '0') + ':00</li>';
+      const modal = buildDialog({
+        width: 460,
+        title: 'Add notifications',
+        body:
+          '<div class="flex items-center gap-2 row">' + select('css-a-container type', 'Notification', ['Notification', 'Email']) +
+          '<div class="num"></div>' + select('css-b-container unit', 'days', ['days', 'weeks']) +
+          '<div class="at">before at</div><div class="time"></div></div>' +
+          '<div class="react-datepicker react-datepicker--time-only"><div class="react-datepicker__time-container"><div class="react-datepicker__time"><div class="react-datepicker__time-box">' +
+          '<ul class="react-datepicker__time-list">' + times + '</ul></div></div></div></div>' +
+          '<button style="width:100%;height:44px;margin-top:10px">Add Notification</button>',
+      });
+      T.ok(await T.until(() => modal.getAttribute('data-vau-modal') === 'card'), 'the dialog is a card');
+      const card = rectOf(modal);
+      const row = rectOf(modal.querySelector('.row'));
+      const kids = Array.from(modal.querySelector('.row').children).map(rectOf);
+      const [type, num, unit, at, time] = kids;
+      T.ok(kids.every((k) => k.left >= row.left && k.right <= row.right && k.right <= card.right), 'every control inside the card');
+      T.ok(type.width >= 120 && unit.width >= 120, 'drop-downs keep a readable width (got ' + type.width + ' and ' + unit.width + ')');
+      T.ok(num.width === 71 && time.width === 70, 'number and time fields keep their size');
+      T.ok(at.top >= type.bottom && time.top >= type.bottom, 'the row wrapped: "before at <time>" on a second line');
+      for (const cls of ['type', 'unit']) {
+        const value = modal.querySelector('.' + cls + ' .css-x-value');
+        T.ok(value.scrollWidth <= value.clientWidth, cls + ': value not truncated');
+        const menu = rectOf(modal.querySelector('.' + cls + ' .css-x-menu'));
+        const widest = Math.max.apply(null, Array.from(modal.querySelectorAll('.' + cls + ' .css-x-option span')).map((o) => o.getBoundingClientRect().width + 24));
+        T.ok(menu.width >= widest && menu.left >= 0 && menu.right <= window.innerWidth, cls + ': menu as wide as its longest option and on screen');
+      }
+      const items = Array.from(modal.querySelectorAll('.react-datepicker__time-list-item')).map(rectOf);
+      T.ok(items.every((i) => i.height === 44) && items[0].width >= 100, 'time list: 44 px rows, wide enough for a 12-hour time');
+      T.ok(rectOf(modal.querySelector('.react-datepicker__time-list')).height <= window.innerHeight * 0.4 + 1, 'time list no taller than 40 % of the screen');
     },
   });
 
