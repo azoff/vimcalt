@@ -275,3 +275,9 @@ body:has(#layout.app-wrapper-mobile) #event-form-full-page .event-form-box-conta
 /* L17: 37-overscroll moves a scroller with the independent `translate` property while it is pulled
    past an end; this is the spring back on release. */
 .vau-os-settle { transition: translate .32s cubic-bezier(.2, .8, .2, 1) !important; }
+
+/* L18: no hover hints / keyboard-shortcut tooltips. On touch a tap counts as hover, so they pop up
+   over the control just tapped (and squeeze pickers aside). Feature tips with an X stay. [fragile] */
+.hover-hint-container, .dark-hover-hint-container, .hover-hint-with-label-container,
+.hover-hint-with-label-shortcut, .shortcut-hover-hint-text, .shortcut-suggestion-hint-location,
+.hover-visibility-hint, .helper-hints, .layout-shortcuts-legend-container { display: none !important; }
