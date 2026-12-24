@@ -12,11 +12,12 @@ VAU.define('layout', function () {
   // Things the back button should close (each closes on Escape), most specific first.
   // [selector, needsVisibleBox]: the side menu slides with a CSS transition, so trust its class.
   const SIDE_MENU = '#side-menu-bar-container.side-menu-bar-on-calendar-home-view';
+  const SEARCH = '.search-wrapper.search-view-panel';
   const CLOSABLE = [
     ['.ReactModal__Overlay', true],
     ['.command-center-wrapper', true],
     ['#POP_UP_CONTAINER_ID', true],
-    ['.search-wrapper.search-view-panel', true],
+    [SEARCH, true],
     ['#event-panel-wrapper.event-panel-on', true],
     [SIDE_MENU, false],
   ];
@@ -41,6 +42,9 @@ VAU.define('layout', function () {
       return true;
     }
     const sel = openThing();
+    // An opened search result is a page over the results: back returns to the list.
+    const search = VAU.mod('search');
+    if (sel === SEARCH && search && search.closeDetail()) return true;
     const drawers = VAU.mod('drawers');
     // Anything above the calendar-list drawer goes first, then the drawer, then the side menu.
     if (drawers && drawers.calendarsOpen && (!sel || sel === SIDE_MENU)) {

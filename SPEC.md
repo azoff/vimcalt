@@ -612,10 +612,38 @@ it with `ACTION_VIEW`; desktop fallback `window.open`).
 - **L7** event details pop-up (`#POP_UP_CONTAINER_ID.event-pop-up`): full screen, 40 px toolbar targets.
 - **L16** event form (`#event-form`) and availability panel (`#availability-panel`): fixed
   332 / 360 px columns dropped, the form scroller ends above the sticky Save bar, Save fits the width.
-- Search view: L9.
+- Search view: L9 and §5.4h.
 
 Selectors that are utility classes rather than names (`.absolute.top-5.right-5`, `.flex.justify-end`,
 `.overflow-y-auto`, `.width-1px`) are the fragile ones.
+
+### 5.4h `search` — search view on the phone (layout.css L9) [fragile]
+
+Vimcal's search view (`.search-wrapper.search-view-panel`, route `/search`) is a flex row:
+`.search-header-wrapper` (input `.search-render-input`, close button, results scroller
+`.search-empty-state-wrapper` with one `.search-result-bar` per hit, not virtualised) and a 360 px
+`.side-panel-container` that always previews the selected hit (`#event-expanded`). The selection
+follows the mouse (`onMouseEnter`) and a hit is selected as soon as results arrive, so the preview
+is never empty; a click on a hit leaves search and opens the event pop-up on `/home`. Up to bundle
+v6 L9 laid the non-empty preview over the list without a background: list and preview were drawn
+on top of each other.
+
+- **L9**: one column. The header wrapper is a flex column filling the panel (`100dvh`, which
+  shrinks with the keyboard, §3: `adjustResize`); the results scroller takes the rest
+  (`max-height: none`, `overscroll-behavior: contain`), result titles get the row width (Vimcal's
+  cap is `100vw - 480px`, i.e. zero on a phone), the close button has a 44 px target. The preview
+  column is `display: none` unless `html.vau-search-detail` is set; then it is an opaque
+  (`background-color: inherit` from the panel), full-screen, self-scrolling page above the list.
+- **`39-search`**: a capture-phase `click` listener on `document`. A click on a
+  `.search-result-bar` inside the phone search view is stopped before React sees it; the row gets
+  a synthetic `mouseover` (selects it, so the preview shows that hit), the input is blurred
+  (keyboard down) and `html.vau-search-detail` is set. A bar `#vau-search-bar` (appended to the
+  search panel, 48 px + safe area) offers **Results** (back to the list; query and scroll position
+  untouched) and **Open in calendar** (replays Vimcal's own click on that row: search closes, the
+  event pop-up opens, L7). The page also closes when the query is edited or the search view goes
+  away (MutationObserver on `#root`).
+- Back (`layout.back()`): an open result page closes first, then the search view (Escape).
+- Kill switch off: L9 still hides the preview; a tap is Vimcal's click (straight to the pop-up).
 
 ### 5.4g `demo` — demo mode for screenshots [fragile]
 

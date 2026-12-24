@@ -68,16 +68,40 @@ html, body { overscroll-behavior: none; }
 body:has(#layout.app-wrapper-mobile) [class*="_undo-toast_"],
 body:has(#layout.app-wrapper-mobile) [class*="_disappearing-notification-message_"] { max-width: calc(100vw - 48px); }
 
-/* L9: search view. Desktop layout = results column (100vw - 360px) + 360 px preview column; on a
-   phone the results take the full width and the preview column only shows when it has content,
-   as a full-width overlay (close it with Back / Escape). */
-#layout.app-wrapper-mobile .search-view-panel { margin-left: 0 !important; }
-#layout.app-wrapper-mobile .search-view-panel > .search-header-wrapper { width: 100% !important; flex: 1 1 auto; min-width: 0; }
-#layout.app-wrapper-mobile .search-view-panel > .side-panel-container:empty { display: none !important; }
-#layout.app-wrapper-mobile .search-view-panel > .side-panel-container:not(:empty) {
-  position: absolute; inset: 0; width: 100% !important; min-width: 0 !important; max-width: none !important; z-index: 1;
-  overflow-y: auto; overscroll-behavior: contain;
+/* L9: search view. Desktop layout = results column (100vw - 360px) + 360 px preview column that
+   always shows the selected result. On a phone: one column. The header (input + close) stays put,
+   the results list is the only scroller and ends at the bottom of the viewport (which shrinks
+   with the keyboard), titles get the row's width (Vimcal caps them at 100vw - 480px, i.e. 0).
+   The preview column is hidden until 39-search opens a tapped result (html.vau-search-detail);
+   then it is an opaque full-screen page over the list, under the #vau-search-bar. */
+#layout.app-wrapper-mobile .search-view-panel { margin-left: 0 !important; height: 100dvh; overflow: hidden; }
+#layout.app-wrapper-mobile .search-view-panel > .search-header-wrapper {
+  width: 100% !important; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column;
 }
+#layout.app-wrapper-mobile .search-view-panel .search-render-input { flex: none; padding-top: calc(20px + env(safe-area-inset-top)); }
+#layout.app-wrapper-mobile .search-view-panel .search-render-input-top { margin-right: 64px; }
+#layout.app-wrapper-mobile .search-view-panel .search-close-button-wrapper { top: calc(12px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+#layout.app-wrapper-mobile .search-view-panel .search-close-button-wrapper .close-button-wrapper { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+#layout.app-wrapper-mobile .search-view-panel .search-empty-state-wrapper {
+  flex: 1 1 auto; min-height: 0; max-height: none !important; margin-top: 12px;
+  overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#layout.app-wrapper-mobile .search-view-panel .search-result-bar { padding-right: 16px; }
+#layout.app-wrapper-mobile .search-view-panel .search-result-bar > div { min-width: 0; max-width: 100%; }
+#layout.app-wrapper-mobile .search-view-panel .search-left-panel-title-max-width { flex: 1 1 auto; min-width: 0; max-width: none !important; }
+#layout.app-wrapper-mobile .search-view-panel > .side-panel-container { display: none !important; }
+html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-panel-container {
+  display: block !important; position: absolute; inset: 0; z-index: 2; box-sizing: border-box;
+  width: 100% !important; min-width: 0 !important; max-width: none !important; border: 0 !important;
+  background-color: inherit;
+  padding: calc(48px + env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-panel-container .expanded-event-wrapper { padding-top: 0; }
+html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-panel-container .expanded-event-main-pane > .flex.justify-end:has(> .flex-grow:only-child) { display: none; }
+html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-panel-container .expanded-event-header-wrapper { max-height: none; overflow: visible; padding-right: 0; }
+html.vau-search-detail #layout.app-wrapper-mobile .search-view-panel > .side-panel-container .expanded-event-view-contents { width: auto; max-width: none; }
 
 /* L10: Vimcal lets these containers scroll only while hovered (overflow-y: hidden, then
    :hover { overflow-y: auto }). There is no hover on touch, so e.g. the side menu could not be

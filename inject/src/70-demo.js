@@ -94,7 +94,7 @@ VAU.define('demo', function () {
     ['.calendar-list-container', 'calendar'],
     ['.side-menu-contacts-wrapper, #view-accounts-button', 'self'],
     ['#settings_modal-id img + span, #settings_modal-id .truncate', 'self'],
-    ['.expanded-event-main-pane > .flex.justify-end, .event-form-section-header', 'keep'],
+    ['.expanded-event-main-pane > .flex.justify-end, .event-form-section-header, #vau-search-bar', 'keep'],
     ['#POP_UP_CONTAINER_ID, #event-panel-wrapper, .search-view-panel, .render-agenda-content, .command-center-wrapper [class*="event"]', 'opaque'],
   ];
   const AVATAR =

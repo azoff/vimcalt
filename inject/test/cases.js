@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'view-switcher', 'menu-extras', 'notifications', 'auth-relay', 'demo', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'view-switcher', 'menu-extras', 'notifications', 'auth-relay', 'demo', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -655,6 +655,84 @@
       const main = document.getElementById('main-calendar-id').getBoundingClientRect();
       T.eq([Math.round(main.left), Math.round(main.width)], [0, Math.round(document.querySelector('.calendar-home-view').getBoundingClientRect().width)], 'L2 grid fills the width');
       T.eq(getComputedStyle(document.querySelector('.rbc-time-content')).overscrollBehaviorY, 'contain', 'L3 scroller contained');
+    },
+  });
+
+  H.add('search: results list only; a tap opens the preview as a page, Back returns to the list', {
+    async run(T, VAU) {
+      const root = H.buildHome();
+      const panel = document.createElement('div');
+      panel.className = 'search-wrapper search-view-panel';
+      panel.style.cssText = 'position:fixed;inset:0;display:flex;background:#fff';
+      panel.innerHTML =
+        '<div class="search-header-wrapper" style="width:calc(100vw - 360px)">' +
+        '<div class="search-render-input"><textarea id="searchTextBox"></textarea></div>' +
+        '<div class="search-empty-state-wrapper" style="overflow:auto;max-height:calc(100vh - 65px)"><div>' +
+        [0, 1, 2]
+          .map(
+            () =>
+              '<div class="search-result-bar" style="height:70px;padding-left:56px"><div class="search-date">Jan 1</div>' +
+              '<div style="display:flex"><div class="search-left-panel-title-max-width" style="max-width:calc(100vw - 480px);overflow:hidden">Example Event</div></div></div>'
+          )
+          .join('') +
+        '</div></div></div>' +
+        '<div class="side-panel-container" style="width:360px;min-width:360px"><div id="event-expanded">Example Event</div></div>';
+      document.getElementById('layout').appendChild(panel);
+      // Stand-ins for Vimcal: hovering a row selects it, a click that reaches the app leaves search,
+      // Escape closes search.
+      const rows = [...panel.querySelectorAll('.search-result-bar')];
+      const pane = panel.querySelector('.side-panel-container');
+      const seen = { selected: -1, clicks: 0, escapes: 0 };
+      rows.forEach((r, i) => r.addEventListener('mouseover', () => (seen.selected = i)));
+      root.addEventListener('click', (e) => {
+        if (e.target.closest('.search-result-bar')) seen.clicks++;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') seen.escapes++;
+      });
+      const S = VAU.api.search;
+      const open = () => document.documentElement.classList.contains('vau-search-detail');
+      const vw = document.documentElement.clientWidth;
+
+      T.eq(getComputedStyle(pane).display, 'none', 'L9 preview column hidden although it has content');
+      T.eq(Math.round(panel.querySelector('.search-header-wrapper').getBoundingClientRect().width), vw, 'results take the full width');
+      T.ok(panel.querySelector('.search-left-panel-title-max-width').getBoundingClientRect().width > 100, 'result titles are not collapsed');
+      const list = panel.querySelector('.search-empty-state-wrapper').getBoundingClientRect();
+      T.eq(Math.round(list.bottom), Math.round(panel.getBoundingClientRect().bottom), 'the list ends at the bottom of the viewport');
+
+      rows[1].firstChild.click();
+      T.ok(open() && S.detailOpen, 'a tap on a result opens its page');
+      T.eq([seen.selected, seen.clicks], [1, 0], 'the row is selected; the click never reaches Vimcal');
+      const box = pane.getBoundingClientRect();
+      T.eq([getComputedStyle(pane).display, Math.round(box.left), Math.round(box.width)], ['block', 0, vw], 'preview is a full-width page');
+      T.ok(getComputedStyle(pane).backgroundColor !== 'rgba(0, 0, 0, 0)', 'the page is opaque (nothing of the list shows through)');
+      const bar = document.getElementById('vau-search-bar');
+      T.ok(bar && getComputedStyle(bar).display === 'flex' && bar.getBoundingClientRect().height >= 44, 'bar with Results / Open in calendar');
+
+      H.nativeSend({ t: 'back', id: 1 });
+      T.eq([open(), seen.escapes, !!panel.isConnected], [false, 0, true], 'Back returns to the list without closing search');
+      T.eq(getComputedStyle(pane).display, 'none', 'preview hidden again');
+
+      rows[2].click();
+      bar.querySelector('[data-vau=results]').click();
+      T.eq([open(), seen.clicks], [false, 0], 'Results button closes the page');
+
+      rows[0].click();
+      bar.querySelector('[data-vau=calendar] span').click();
+      T.eq([open(), seen.clicks, seen.selected], [false, 1, 0], 'Open in calendar passes one click to Vimcal');
+
+      rows[1].click();
+      panel.querySelector('#searchTextBox').dispatchEvent(new Event('input', { bubbles: true }));
+      T.ok(!open(), 'typing a new query closes the page');
+
+      H.nativeSend({ t: 'back', id: 2 });
+      T.eq(seen.escapes, 1, 'Back on the list closes search (Escape)');
+      T.eq(H.postsOf('back.result').map((r) => r.handled), [true, true], 'both handled');
+
+      rows[1].click();
+      panel.remove();
+      await new Promise((r) => setTimeout(r, 30));
+      T.ok(!open(), 'state dropped when the search view goes away');
     },
   });
 
