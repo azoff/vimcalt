@@ -86,6 +86,12 @@ VAU.define('menu-extras', function () {
     else window.open(REPO_URL, '_blank', 'noopener');
   }
 
+  // Vimcalt's own settings (updates, sign-in method, reset): a native dialog.
+  function openAppSettings() {
+    const bridge = VAU.mod('bridge');
+    if (bridge) bridge.post('open.settings', {});
+  }
+
   function item(id, text, onTap) {
     const row = document.createElement('div');
     row.id = id;
@@ -109,8 +115,10 @@ VAU.define('menu-extras', function () {
   section.id = 'vau-menu-extras';
   section.className = 'side-menu-tool-bar-section-wrapper';
   const label = versionLabel(VAU.boot.shellVersion, VAU.version);
-  section.append(item('vau-menu-settings', 'Settings', openSettings), item('vau-menu-version', label, openRepo));
+  section.append(item('vau-menu-settings', 'Settings', openSettings));
+  if (VAU.boot.shellVersion) section.append(item('vau-menu-app-settings', 'Vimcalt settings & updates', openAppSettings));
+  section.append(item('vau-menu-version', label, openRepo));
   VAU.keepIn(section, HOST, (host, el) => host.appendChild(el));
 
-  return { openSettings, openRepo, versionLabel, label, REPO_URL };
+  return { openSettings, openAppSettings, openRepo, versionLabel, label, REPO_URL };
 });
