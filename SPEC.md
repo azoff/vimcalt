@@ -626,7 +626,8 @@ character data): event titles (`.rbc-event`, agenda summary, pop-up title) → a
 the same title; calendar-list names → "Work", "Personal", …; split-view owners → "Alex Example",
 …; account name/address → "You" / "you@example.com"; every e-mail address and link anywhere →
 `you@example.com` / `https://example.com`. In the event pop-up, event/availability panel,
-search view and agenda, any other text that is not a date/time is blurred (`.vau-demo-blur`).
+search view and agenda, any other text that is not a date/time is overwritten with same-length
+filler and blurred (`.vau-demo-blur`), so nothing real sits under the blur.
 Field values and select values are blurred by CSS; every image that is not part of Vimcal's
 own shell is drawn as a generic initial avatar. Display only. Pure text functions in
 `VAU.demoText`.

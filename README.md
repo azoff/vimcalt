@@ -5,6 +5,15 @@ endorsed by, or supported by Vimcal.** Vimcalt is a small native shell around th
 app (`https://calendar.vimcal.com`) plus a script that makes that web app usable on a phone.
 It talks to no server other than Vimcal's own (through the page) and GitHub (for updates).
 
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="docs/media/demo.avif">
+    <img src="docs/media/demo.webp" width="300" alt="Animated demo of Vimcalt on a phone: the day view, a swipe to the next day and back, the calendar list sliding in from the right, the side menu from the left with Settings and the Vimcalt version, and an event opened full screen">
+  </picture>
+  <br>
+  <a href="docs/media/demo.mp4">Watch as video</a> · placeholder data (demo mode)
+</p>
+
 The full design is in [SPEC.md](SPEC.md).
 
 ## Install
@@ -44,6 +53,21 @@ Settings: long-press the launcher icon and choose **Settings**.
 - Swipe in from the middle of the left edge to open menus; the rest of the left edge is still
   Android's back gesture.
 - Links (meetings, maps, e-mail) open in their own apps.
+
+## Screenshots
+
+Taken in demo mode: every title, calendar, name and address is a placeholder.
+
+| | |
+|:-:|:-:|
+| <img src="docs/media/day.png" width="260" alt="Day view on a phone: one full-width day column with the toolbar, view button and floating action buttons"> | <img src="docs/media/swipe.png" width="520" alt="Two day views side by side, Thursday and the following Friday: before and after a swipe to the next day"> |
+| **Day view.** One day fills the screen as a single column. | **Swipe between days.** Swipe left or right on the grid for the next or previous day. |
+| <img src="docs/media/calendars.png" width="260" alt="Calendar list drawer open on the right: mini month, Meet With and calendars grouped by account, over the dimmed day view"> | <img src="docs/media/menu.png" width="260" alt="Side menu open on the left, scrolled to the end: Settings, Vimcalt settings and updates, and the Vimcalt version line"> |
+| **Calendar list.** Swipe in from the right edge, or tap the list button. | **Side menu.** Swipe in from the left edge; Settings and the Vimcalt version sit at the end. |
+| <img src="docs/media/event.png" width="260" alt="Event details filling the whole screen: title, date and time, with the remaining fields blurred by demo mode"> | <img src="docs/media/settings.png" width="260" alt="Vimcal settings filling the whole screen, with the section list stacked above the General settings"> |
+| **Event details.** Open full screen; Back closes them. | **Full-screen dialogs.** Vimcal's settings stack to fit a phone. |
+| <img src="docs/media/view-switcher.png" width="260" alt="View switcher sheet at the bottom of the screen: Day (ticked), 4 days, Week, Month"> | <img src="docs/media/overscroll.png" width="260" alt="Day grid pulled down past its top by a finger, leaving a gap under the header before it springs back"> |
+| **View switcher.** Day, 4 days, Week or Month from the toolbar button. | **Overscroll.** Lists stretch past their ends and spring back. |
 
 ## Known limits
 

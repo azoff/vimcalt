@@ -4,7 +4,8 @@
  * Everything personal that is visible is replaced on render, before paint (a MutationObserver
  * runs before the frame is drawn): event titles, calendar names, people, e-mail addresses,
  * links, avatars. In event panels, search and the agenda, text that is not recognised as a
- * date/time is blurred rather than shown. Field values are blurred. Display only: nothing is
+ * date/time is overwritten with filler of the same length and blurred, so a screenshot holds
+ * nothing to read back out of the blur. Field values are blurred. Display only: nothing is
  * sent anywhere and the account is never touched.
  *
  * VAU.demoText holds the pure text functions (tested in inject/test/cases.js). */
@@ -14,6 +15,9 @@ VAU.demoText = (function () {
   const PEOPLE = ['Alex Example', 'Sam Sample', 'Jo Placeholder', 'Kim Demo', 'Pat Test', 'Robin Mock'];
   const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
   const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  const EXAMPLE_URL = 'https://example.com';
+  const EXAMPLE_EMAIL = 'you@example.com';
+  const FILLER = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ';
   const TIME_WORDS = /^(?:am|pm|a|p|to|at|on|in|and|all|day|today|tomorrow|yesterday|now|min|mins|minute|minutes|hr|hrs|hour|hours|h|m|d|days|week|weeks|wk|month|year|every|daily|weekly|monthly|until|from|next|last|up|no|events?|gmt|utc|[a-z]{2,4}t|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|st|nd|rd|th)$/;
 
   /** Stable 32-bit FNV-1a hash of a string. */
@@ -40,7 +44,23 @@ VAU.demoText = (function () {
 
   /** E-mail addresses and links replaced by fixed examples. */
   function scrub(text) {
-    return String(text).replace(URL_RE, 'https://example.com').replace(EMAIL, 'you@example.com');
+    return String(text).replace(URL_RE, EXAMPLE_URL).replace(EMAIL, EXAMPLE_EMAIL);
+  }
+
+  /** True if scrubbed text holds only the fixed examples and date/time words (safe to show). */
+  function isSafe(text) {
+    return isTimeish(String(text).split(EXAMPLE_URL).join(' ').split(EXAMPLE_EMAIL).join(' '));
+  }
+
+  /** Meaningless text as long as `text` (outer white space kept): what sits under the blur. */
+  function filler(text) {
+    const t = String(text);
+    const lead = t.match(/^\s*/)[0];
+    const core = t.slice(lead.length).replace(/\s+$/, '');
+    const trail = t.slice(lead.length + core.length);
+    let out = '';
+    while (out.length < core.length) out += FILLER;
+    return lead + out.slice(0, core.length).replace(/ $/, 'm') + trail;
   }
 
   /** Replacement for a text of the given kind: "title" | "calendar" | "person" | "self". */
@@ -58,14 +78,14 @@ VAU.demoText = (function () {
     return lead + out + trail;
   }
 
-  return { TITLES, CALENDARS, PEOPLE, hash, pick, isTimeish, scrub, replace };
+  return { TITLES, CALENDARS, PEOPLE, hash, pick, isTimeish, isSafe, scrub, filler, replace };
 })();
 
 VAU.define('demo', function () {
   const T = VAU.demoText;
   const ROOT_CLASS = 'vau-demo';
   const BLUR_CLASS = 'vau-demo-blur';
-  // First match wins (closest() from the text node's parent). kind "opaque": blur what is not a date/time.
+  // First match wins (closest() from the text node's parent). kind "opaque": filler + blur for what is not a date/time.
   const RULES = [
     ['[id^="vau-"]', 'keep'],
     ['.rbc-event, .rbc-show-more, .agenda-next-event-summary, .expanded-event-header-has-title', 'title'],
@@ -99,9 +119,12 @@ VAU.define('demo', function () {
     if (kind === 'keep') return;
     if (kind === 'opaque') {
       out = T.scrub(text);
-      if (!T.isTimeish(out) && out === text && !el.classList.contains(BLUR_CLASS)) {
-        el.classList.add(BLUR_CLASS);
-        stats.blurred++;
+      if (!T.isSafe(out)) {
+        out = T.filler(out);
+        if (!el.classList.contains(BLUR_CLASS)) {
+          el.classList.add(BLUR_CLASS);
+          stats.blurred++;
+        }
       }
     } else if (kind) out = T.replace(kind, text);
     else out = T.scrub(text);

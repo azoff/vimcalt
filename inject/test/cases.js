@@ -473,6 +473,9 @@
       T.eq(D.replace('title', '10:30 – 11:00 AM'), '10:30 – 11:00 AM', 'times are left alone');
       T.ok(D.isTimeish('Tue, Mar 3 · 9:00 – 9:30am PST') && D.isTimeish('') && !D.isTimeish('Lunch with somebody'), 'date/time detection');
       T.eq(D.scrub('mail user@example.org or see https://meet.example.org/abc-def'), 'mail you@example.com or see https://example.com', 'addresses and links');
+      T.eq(D.filler('  Somebody Unknown ').length, 19, 'filler keeps the length');
+      T.ok(/^  [a-z ]+\S $/.test(D.filler('  Somebody Unknown ')) && !/Somebody|Unknown/.test(D.filler('  Somebody Unknown ')), 'filler keeps outer white space, not the text');
+      T.ok(D.isSafe('you@example.com, 9:00 – 9:30am') && D.isSafe('https://example.com') && !D.isSafe('Somebody <you@example.com>'), 'only the fixed examples and times are safe to show');
       T.eq(VAU.api.demo.on, false, 'off by default');
     },
   });
@@ -489,7 +492,7 @@
       document.querySelector('.render-agenda-content').append(list);
       const pop = document.createElement('div');
       pop.id = 'POP_UP_CONTAINER_ID';
-      pop.innerHTML = '<p class="who">Somebody Unknown</p><p class="mail">user@example.org</p><p class="when">9:00 – 9:30am</p>';
+      pop.innerHTML = '<p class="who">Somebody Unknown</p><p class="mail">user@example.org</p><p class="when">9:00 – 9:30am</p><p class="mixed">Somebody Else (user@example.org)</p>';
       document.body.appendChild(pop);
       await T.sleep(30);
       T.ok(document.documentElement.classList.contains('vau-demo'), 'html.vau-demo');
@@ -499,12 +502,13 @@
       T.ok(!grid.querySelector('[title]'), 'tooltip removed');
       T.ok(VAU.demoText.CALENDARS.includes(list.textContent), 'calendar name replaced');
       T.ok(pop.querySelector('.who').classList.contains('vau-demo-blur'), 'unknown text in an event pop-up is blurred');
+      T.ok(pop.querySelector('.mixed').classList.contains('vau-demo-blur'), 'a name next to an address is blurred too');
       T.eq(pop.querySelector('.mail').textContent, 'you@example.com', 'address replaced');
       T.ok(!pop.querySelector('.when').classList.contains('vau-demo-blur'), 'times stay readable');
       grid.querySelector('.rbc-event-content').firstChild.nodeValue = 'Another Example';
       await T.sleep(30);
       T.ok(VAU.demoText.TITLES.includes(grid.querySelector('.rbc-event-content').textContent), 'later text changes are caught');
-      T.ok(!/Example Event|Another Example|Some Calendar|user@example\.org/.test(document.body.textContent), 'no original text left');
+      T.ok(!/Example Event|Another Example|Some Calendar|Somebody|user@example\.org/.test(document.body.textContent), 'no original text left');
     },
   });
 
