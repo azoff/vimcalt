@@ -63,6 +63,12 @@ Taken in demo mode: every title, calendar, name and address is a placeholder.
 | **Event details.** Open full screen; Back closes them. | **Full-screen dialogs.** Vimcal's settings stack to fit a phone. |
 | <img src="docs/media/view-switcher.png" width="260" alt="View switcher sheet at the bottom of the screen: Day (ticked), 4 days, Week, Month"> | <img src="docs/media/overscroll.png" width="260" alt="Day grid pulled down past its top by a finger, leaving a gap under the header before it springs back"> |
 | **View switcher.** Day, 4 days, Week or Month from the toolbar button. | **Overscroll.** Lists stretch past their ends and spring back. |
+| <img src="docs/media/search.png" width="260" alt="Search for the letter a: a full-width list of results, each with its date and time and a blurred title, past events marked"> | <img src="docs/media/search-result.png" width="260" alt="A search result opened as a full-screen page: a bar with Results on the left and Open in calendar on the right, above the event's details"> |
+| **Search.** Results fill the width as a single list. | **Search result.** Tap a result to read it as a page; Results goes back to the list, Open in calendar shows it in the grid. |
+| <img src="docs/media/event-form.png" width="260" alt="New event form filling the screen: title, date and time rows with an All day switch, location, guests, calendar and notification rows, and the create button at the bottom"> | <img src="docs/media/date-picker.png" width="260" alt="Select Start Date card centred over the dimmed event form: a month grid for December 2026 with a close button"> |
+| **Event form.** Each field gets its own row; the create button stays at the bottom. | **Date picker.** A centred card with a month grid sized for fingers. |
+| <img src="docs/media/notifications.png" width="260" alt="Add notifications card centred over the dimmed event form: three pickers in a row and a full-width Add Notification button"> | <img src="docs/media/confirm.png" width="260" alt="Discard unsaved changes? card centred over the dimmed event form, with full-width Discard and Cancel buttons stacked"> |
+| **Notifications.** Small forms open as centred cards. | **Confirmations.** Small dialogs become cards with stacked, full-width buttons. |
 
 ## Known limits
 
