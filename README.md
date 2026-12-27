@@ -45,7 +45,7 @@ Settings: long-press the launcher icon and choose **Settings**.
 - View settings you change on the phone stay on the phone; your desktop Vimcal keeps its own.
 - Vimcal's reminders show up as Android notifications; tapping one opens the event, with
   Join (opens Meet, Zoom…), Directions and Email guests (Vimcal's "running late" e-mail) buttons.
-  "Send a test notification" in the side menu checks that they get through.
+  "Send a test notification" in Vimcalt settings → Reminders checks that they get through.
 - Optional background reminders: Vimcalt wakes Vimcal briefly before each reminder, so they
   arrive while the app is closed (Vimcalt settings → Reminders).
 - Back closes the open panel or menu before leaving the app.
