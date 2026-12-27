@@ -187,7 +187,30 @@ VAU.define('layout', function () {
     return true;
   }
 
+  // Edge to edge (shell 1.6+): the system-bar sizes come with the boot config and on every change.
+  VAU.setInsets(VAU.boot.insets);
   const bridge = VAU.mod('bridge');
+  if (bridge) bridge.on('insets', (msg) => VAU.setInsets(msg));
+
+  // The page now sits under the system bars: tell the shell whether their icons go on a dark page.
+  let lastDark = null;
+  function reportBars() {
+    try {
+      const m = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g);
+      if (!m || m.length < 3 || (m.length > 3 && Number(m[3]) === 0)) return;
+      const dark = 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2] < 128;
+      if (dark !== lastDark && bridge) {
+        lastDark = dark;
+        bridge.post('bars', { dark });
+      }
+    } catch (e) {
+      /* no body yet */
+    }
+  }
+  if (bridge && VAU.boot.shellVersion) {
+    VAU.onDomReady(reportBars);
+    setInterval(reportBars, 2000);
+  }
   if (bridge) {
     bridge.on('back', (msg) => {
       let handled = false;

@@ -15,6 +15,7 @@ import android.os.Message
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -82,6 +83,8 @@ class MainActivity : Activity() {
 
     /** The bundle of the live page has sent `ready`. */
     private var pageReady = false
+    /** System-bar insets in CSS px, as last sent to the page. */
+    private var pageInsets: JSONObject? = null
     /** Why the page was last asked to re-scan reminders (logged with its answer), or null. */
     private var scanReason: String? = null
 
@@ -137,12 +140,24 @@ class MainActivity : Activity() {
 
         val root = FrameLayout(this)
         root.addView(wv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        // Edge-to-edge is enforced at targetSdk 35+: keep the page clear of bars, cutouts and the IME.
+        // Edge to edge: the page runs under the status and navigation bars and pads for them itself
+        // (--vau-inset-*, layout.css L18), so its header colour fills the status bar. Only the
+        // keyboard pushes the page up.
         root.setOnApplyWindowInsetsListener { v, insets ->
-            val i = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-            )
-            v.setPadding(i.left, i.top, i.right, i.bottom)
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            v.setPadding(0, 0, 0, ime.bottom)
+            val d = resources.displayMetrics.density
+            val css = JSONObject()
+                .put("top", bars.top / d)
+                .put("right", bars.right / d)
+                .put("bottom", if (ime.bottom > 0) 0.0 else (bars.bottom / d).toDouble())
+                .put("left", bars.left / d)
+            if (css.toString() != pageInsets?.toString()) {
+                pageInsets = css
+                val sent = bridge.send("insets", css)
+                VauLog.d("insets: $css sent=$sent")
+            }
             WindowInsets.CONSUMED
         }
         setContentView(root)
@@ -277,6 +292,7 @@ class MainActivity : Activity() {
             authRelay = if (authRelay) "desktop" else null,
             notificationPermission = notifications.permissionState(),
             bgReminders = bg.enabled,
+            insets = pageInsets,
         )
         val script = InjectScript.assemble(
             boot = boot,
@@ -481,6 +497,7 @@ class MainActivity : Activity() {
                 pageReady = true
                 pendingOpen?.let { bridge.send("notify.open", it) }
                 pendingOpen = null
+                pageInsets?.let { bridge.send("insets", it) }
                 // Signed in and on the calendar: the moment to offer background reminders, once.
                 if (webView?.url?.startsWith(HOME_URL) == true && !isFinishing) BackgroundSetup(this, bg, ::onBackgroundRemindersChanged).offer()
             }
@@ -495,11 +512,21 @@ class MainActivity : Activity() {
                 pageGeneration = pageGeneration,
                 event = NotifyEvent.parse(body.optJSONObject("event")),
             )
+            "bars" -> {
+                // Light icons on a dark page, dark icons on a light one.
+                val light = if (body.optBoolean("dark", true)) 0 else
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                window.insetsController?.setSystemBarsAppearance(
+                    light,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                )
+            }
             "bg.schedule" -> {
                 // The open page just scanned: that counts as a refresh, so no wake is spent re-checking.
                 bg.lastRefresh = System.currentTimeMillis()
                 val times = ScheduleMessage.times(body)
-                scanReason?.let { bg.log("$it: app page scanned, ${times.size} reminder minute(s) ahead. ${body.optString("diag")}".trim()) }
+                val why = scanReason ?: body.optString("reason").ifEmpty { null }
+                why?.let { bg.log("$it: app page scanned, ${times.size} reminder minute(s) ahead. ${body.optString("diag")}".trim()) }
                 scanReason = null
                 bg.updateTimes(times)
             }

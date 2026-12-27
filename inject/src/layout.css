@@ -320,3 +320,14 @@ body:has(#layout.app-wrapper-mobile) .react-datepicker--time-only .react-datepic
   box-sizing: border-box; height: 44px; padding: 0 10px; line-height: 44px; font-size: 14px;
 }
 body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"] .react-datepicker--time-only .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list { height: min(176px, 40dvh) !important; }
+
+/* L18: edge to edge (shell 1.6+). The app draws under the status and navigation bars; the
+   toolbar takes the status bar's height on top, so its own background (Vimcal's week view)
+   fills that strip, and the side menu keeps its items clear of both bars. Everything else that
+   touches a screen edge already pads with the safe-area insets (rewritten to --vau-inset-*). */
+#layout.app-wrapper-mobile .weekly-tool-bar {
+  height: auto !important; min-height: calc(65px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+}
+#layout.app-wrapper-mobile .menu-bar {
+  box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}

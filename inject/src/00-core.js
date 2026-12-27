@@ -134,10 +134,29 @@ VAU.waitFor = function (selector, timeoutMs) {
 };
 
 /** Inject a <style>; it is re-appended to the end of <head> once the DOM is ready so it wins ties. */
+/**
+ * The app draws edge to edge and reports the system bars as --vau-inset-* (CSS px; see
+ * VAU.setInsets), because Android's WebView does not fill env(safe-area-inset-*) for them.
+ * Every safe-area rule in the bundle's CSS goes through these variables, with env() behind.
+ */
+VAU.insetCss = function (css) {
+  return String(css).replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, 'var(--vau-inset-$1, env(safe-area-inset-$1))');
+};
+
+/** {top, right, bottom, left} in CSS px from the shell; unknown sides are left to env(). */
+VAU.setInsets = function (insets) {
+  const root = document.documentElement;
+  if (!root || !insets) return;
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const v = Number(insets[side]);
+    if (isFinite(v) && v >= 0) root.style.setProperty('--vau-inset-' + side, v + 'px');
+  }
+};
+
 VAU.addStyle = function (css, id) {
   const style = document.createElement('style');
   if (id) style.id = id;
-  style.textContent = css;
+  style.textContent = VAU.insetCss(css);
   const place = () => {
     const parent = document.head || document.documentElement;
     if (parent) {

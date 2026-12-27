@@ -66,7 +66,8 @@ VAU.define('reminders', function () {
    * edited on this device can carry its overrides without `useDefault: false`).
    */
   function reminderMinutes(ev, cals) {
-    if (!ev || ev.status === 'cancelled' || ev.is_reminder_on === false) return [];
+    // Vimcal's own check ignores is_reminder_on, so this does too (a copy edited on the device may carry false).
+    if (!ev || ev.status === 'cancelled') return [];
     const start = startOf(ev);
     if (start == null) return [];
     const rem = ev.reminders || (ev.raw_json && ev.raw_json.reminders);
@@ -140,6 +141,7 @@ VAU.define('reminders', function () {
   }
 
   let lastDiag = '';
+  let lastReason = '';
 
   async function scan() {
     const now = Date.now();
@@ -175,13 +177,48 @@ VAU.define('reminders', function () {
   async function sendSchedule() {
     try {
       const times = await scan();
-      if (bridge) bridge.post('bg.schedule', { times, diag: lastDiag });
+      if (bridge) bridge.post('bg.schedule', { times, diag: lastDiag, reason: lastReason });
+      lastReason = '';
       return times;
     } catch (e) {
       VAU.log('warn', 'reminders: scan failed', e && e.message);
       return null;
     }
   }
+
+  /**
+   * Re-scan whenever Vimcal writes to an account's `events` store (sync, its own edits, a refresh):
+   * IDBObjectStore put/add/delete/clear are wrapped (Dexie's bulkPut goes through them), and a
+   * scan runs a few seconds after the last write, so new reminders are queued as they arrive.
+   */
+  const WRITE_SETTLE_MS = 3000;
+  let writeTimer = null;
+  let writes = 0;
+  function hookWrites() {
+    const P = window.IDBObjectStore && IDBObjectStore.prototype;
+    if (!P || P.__vauHooked) return;
+    P.__vauHooked = true;
+    for (const name of ['put', 'add', 'delete', 'clear']) {
+      const orig = P[name];
+      if (typeof orig !== 'function') continue;
+      P[name] = function () {
+        try {
+          if (wanted && this.name === 'events' && this.transaction && this.transaction.db && String(this.transaction.db.name).indexOf('@') > 0) {
+            writes++;
+            clearTimeout(writeTimer);
+            writeTimer = setTimeout(() => {
+              lastReason = 'events changed';
+              sendSchedule();
+            }, WRITE_SETTLE_MS);
+          }
+        } catch (e) {
+          /* never get in Vimcal's way */
+        }
+        return orig.apply(this, arguments);
+      };
+    }
+  }
+  hookWrites();
 
   function startScanning() {
     wanted = true;

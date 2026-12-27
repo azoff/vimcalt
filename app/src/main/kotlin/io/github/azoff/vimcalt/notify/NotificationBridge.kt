@@ -36,8 +36,15 @@ class NotificationBridge(private val context: Context) {
             CHANNEL_ID,
             context.getString(R.string.notification_channel_reminders),
             NotificationManager.IMPORTANCE_HIGH,
-        )
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        ).apply {
+            // Pop up with the default sound and a buzz, in ring mode as well as vibrate mode.
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 250, 150, 250)
+        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+        // Channels are immutable once created; the first one had vibration off, so it is replaced.
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+        nm.createNotificationChannel(channel)
     }
 
     /** Web-style permission state: "granted" | "denied" | "default". */
@@ -147,7 +154,8 @@ class NotificationBridge(private val context: Context) {
     fun unreadCount(): Int = liveUnread().size
 
     companion object {
-        const val CHANNEL_ID = "reminders"
+        const val CHANNEL_ID = "event_reminders"
+        private const val OLD_CHANNEL_ID = "reminders"
         const val ACTION_NOTIFICATION_TAP = "io.github.azoff.vimcalt.action.NOTIFICATION_TAP"
         const val ACTION_NOTIFICATION_EMAIL = "io.github.azoff.vimcalt.action.NOTIFICATION_EMAIL"
         const val EXTRA_NID = "nid"

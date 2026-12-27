@@ -490,6 +490,11 @@ L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:
 menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
 drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b),
 **L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c),
+**L18** edge to edge (shell 1.6+: the toolbar and side menu pad for the system bars; every
+`env(safe-area-inset-*)` in the bundle is rewritten by `VAU.addStyle` to
+`var(--vau-inset-*, env(…))`, which the shell fills from the boot config's `insets` and the
+`insets` bridge message, in CSS px, because WebView leaves the env() values at 0; the page
+posts `bars {dark}` so the shell picks light or dark system-bar icons),
 **L18** no hover hints, **L19** date and time pickers (§5.4f).
 
 Notes for the implementer:
@@ -989,7 +994,11 @@ alarms only decide *when the page runs*, never what it shows.
   module reads the same data (per-account IndexedDB `events`, localStorage
   `all-calendars-storage`) and posts `bg.schedule {times}`: the reminder minutes of the next 26 h,
   epoch ms only. While MainActivity's page sends it, the shell counts it as a refresh (so no
-  wake re-checks what the open page just read). The shell also sends `bg.request` whenever the
+  wake re-checks what the open page just read). It also re-scans 3 s after Vimcal writes to an
+  account's `events` store (IndexedDB put/add/delete/clear are wrapped at document start, so a
+  sync, an edit made on the device or a refresh queues its reminders at once; bundle 16), and
+  each schedule carries a `diag` line (counts and reminder field names only) for the log. The
+  shell also sends `bg.request` whenever the
   app comes to the front or leaves it (shell 1.4), so an event created just before closing the
   app is queued, and opening the app is a manual way to re-queue. It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
   5 minutes while running, and on `bg.request`. Extra minutes cost a wake; it errs that way.

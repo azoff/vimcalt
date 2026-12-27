@@ -265,6 +265,33 @@
     },
   });
 
+  H.add('reminders: a write to the events store re-scans and re-sends the schedule', {
+    boot: { bgReminders: true, notificationPermission: 'granted' },
+    async run(T, VAU) {
+      localStorage.setItem('all-calendars-storage', JSON.stringify(calStore({ gcal: { calendar: { raw_json: { defaultReminders: [] } } } })));
+      await withEventsDb([], async () => {
+        await T.sleep(3500); // let the helper's own writes settle
+        const before = H.postsOf('bg.schedule').length;
+        const start = new Date(minute(Date.now()) + 40 * MIN);
+        const db = await new Promise((resolve) => {
+          const r = indexedDB.open('test-account@example.com');
+          r.onsuccess = () => resolve(r.result);
+        });
+        await new Promise((resolve) => {
+          const tx = db.transaction('events', 'readwrite');
+          tx.objectStore('events').put({ user_event_id: 'ev-new', calendarId: 'c', event: { user_event_id: 'ev-new', user_calendar_id: 'gcal', eventStart: start, status: 'confirmed', reminders: { overrides: [{ method: 'popup', minutes: 15 }] } } });
+          tx.oncomplete = () => resolve();
+        });
+        db.close();
+        await T.until(() => H.postsOf('bg.schedule').length > before, 6000);
+        const last = H.postsOf('bg.schedule').pop();
+        T.eq(last.reason, 'events changed', 'sent because Vimcal wrote events');
+        T.ok(last.times.indexOf(start.getTime() - 15 * MIN) >= 0, 'the new reminder minute is queued');
+        T.ok(/next 3 h: 1 starting, 1 with reminders/.test(last.diag), 'diagnostic counts the event');
+      });
+    },
+  });
+
   H.add('reminders: schedule sent to the shell, notifications carry their event, notify.open finds it', {
     noNotification: true,
     boot: { notificationPermission: 'granted' },

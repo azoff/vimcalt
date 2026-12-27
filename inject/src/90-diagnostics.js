@@ -68,7 +68,7 @@ VAU.define('diagnostics', function () {
     banner.id = 'vau-banner';
     banner.setAttribute('role', 'status');
     banner.style.cssText =
-      'position:fixed;left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483001;' +
+      'position:fixed;left:8px;right:8px;bottom:calc(12px + var(--vau-inset-bottom, env(safe-area-inset-bottom)));z-index:2147483001;' +
       'display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#3b2f0b;color:#fff3cd;' +
       'font:13px/1.3 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)';
     const text = document.createElement('span');

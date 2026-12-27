@@ -19,6 +19,10 @@ VAU.define('boot-cover', function () {
     });
     mo.observe(document, { childList: true });
   }
+  let done = false;
+  let quiet = null;
+  let observer = null;
+
   withRoot((root) => {
     if (!done) root.classList.add(ROOT_CLASS);
   });
@@ -27,10 +31,6 @@ VAU.define('boot-cover', function () {
       `html.vau-reveal body{transition:opacity ${FADE_MS}ms ease-out}`,
     'vau-boot-cover'
   );
-
-  let done = false;
-  let quiet = null;
-  let observer = null;
 
   function reveal(why) {
     if (done) return;

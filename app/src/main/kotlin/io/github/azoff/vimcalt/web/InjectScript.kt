@@ -16,6 +16,8 @@ data class BootConfig(
     val bgReminders: Boolean = false,
     /** This page runs headless for a background-reminder wake, with no activity on screen. */
     val background: Boolean = false,
+    /** System-bar insets in CSS px ({top, right, bottom, left}) the page pads for (edge to edge). */
+    val insets: JSONObject? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("shellApi", shellApi)
@@ -26,6 +28,7 @@ data class BootConfig(
         .put("notificationPermission", notificationPermission)
         .put("bgReminders", bgReminders)
         .put("background", background)
+        .put("insets", insets ?: JSONObject.NULL)
         .toString()
 }
 
