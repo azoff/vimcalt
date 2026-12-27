@@ -49,14 +49,19 @@ VAU.define('reminders', function () {
       const p = day.split('-').map(Number);
       if (p.length === 3) return new Date(p[0], p[1] - 1, p[2]).getTime();
     }
-    // Synced events carry a Date; a copy Vimcal just wrote itself may carry a string or only the raw times.
+    // The true instant first. `eventStart` is Vimcal's display copy: convertToTimeZone(trueStart,
+    // {timeZone: Vimcal's zone}), the wall-clock time in that zone re-read in the device's zone, so
+    // it is hours off whenever the phone's zone differs from Vimcal's (travel). Strings count only
+    // with an explicit offset or Z; a bare local time would be read in the device's zone too.
     const raw = ev.raw_json && ev.raw_json.start;
-    const candidates = [ev.eventStart, ev.event_start && ev.event_start.date_time, ev.event_start && ev.event_start.dateTime, ev.start_time_utc, ev.defaultStartTime, raw && raw.dateTime];
-    for (const c of candidates) {
-      const t = c instanceof Date ? c.getTime() : typeof c === 'number' ? c : typeof c === 'string' && c.indexOf('T') > 0 ? Date.parse(c) : NaN;
+    const absolute = [ev.trueStartTime, ev.defaultStartTime, ev.start_time_utc, ev.event_start && ev.event_start.date_time, ev.event_start && ev.event_start.dateTime, raw && raw.dateTime];
+    for (const c of absolute) {
+      const t = c instanceof Date ? c.getTime() : typeof c === 'number' ? c : typeof c === 'string' && /T\d\d:\d\d.*(Z|[+-]\d\d:?\d\d)$/i.test(c) ? Date.parse(c) : NaN;
       if (!isNaN(t)) return t;
     }
-    return null;
+    const c = ev.eventStart;
+    const t = c instanceof Date ? c.getTime() : typeof c === 'number' ? c : typeof c === 'string' && c.indexOf('T') > 0 ? Date.parse(c) : NaN;
+    return isNaN(t) ? null : t;
   }
 
   /**

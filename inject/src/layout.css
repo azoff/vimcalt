@@ -331,7 +331,15 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
   padding-top: max(0px, calc(env(safe-area-inset-top) - 4px));
 }
 #layout.app-wrapper-mobile .menu-bar {
-  box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box; padding-top: env(safe-area-inset-top);
+}
+/* The menu's sticky logo footer takes the navigation bar's strip: full bleed behind the bar, the
+   logo in its lower left (under the bar's buttons), so the list itself ends right above the bar
+   and nothing scrolls through a see-through gap. */
+#layout.app-wrapper-mobile .menu-bar > .sticky.bottom-0 {
+  box-sizing: border-box; min-height: env(safe-area-inset-bottom);
+  padding-top: max(8px, calc((env(safe-area-inset-bottom) - 16px) / 2)) !important;
+  padding-bottom: max(8px, calc((env(safe-area-inset-bottom) - 16px) / 2)) !important;
 }
 /* The right-hand event panel (event form, availability, anything Vimcal opens there) is a
    full-screen page on the phone: it keeps its content clear of both bars as a whole, its
@@ -345,3 +353,5 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
 #layout.app-wrapper-mobile #HOVER_UPCOMING_EVENT_ID { bottom: calc(40px + env(safe-area-inset-bottom)) !important; }
 #layout.app-wrapper-mobile [class*="_disappearing-notification-message_"],
 #layout.app-wrapper-mobile [class*="_undo-toast_"] { bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
+/* Vimcal's "Starts in…" pop-up floats above everything; not over the open side menu. */
+#layout.app-wrapper-mobile:has(.menu-bar.menu-bar-on) #HOVER_UPCOMING_EVENT_ID { display: none !important; }

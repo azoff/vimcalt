@@ -321,6 +321,18 @@
     },
   });
 
+  H.add('reminders: the start comes from the true timestamp, not Vimcal\'s zone-shifted eventStart', {
+    async run(T, VAU) {
+      const R = VAU.api.reminders;
+      const trueStart = Date.UTC(2031, 0, 15, 21, 24); // 13:24 Pacific
+      const shifted = new Date(trueStart - 2 * 60 * MIN); // the same wall clock re-read two zones east
+      T.eq(R.startOf({ eventStart: shifted, defaultStartTime: '2031-01-15T13:24:00-08:00' }), trueStart, 'defaultStartTime with offset wins');
+      T.eq(R.startOf({ eventStart: shifted, start_time_utc: '2031-01-15T21:24:00Z' }), trueStart, 'then start_time_utc');
+      T.eq(R.startOf({ eventStart: shifted, defaultStartTime: '2031-01-15T13:24:00' }), shifted.getTime(), 'a bare local string is not trusted');
+      T.eq(R.startOf({ eventStart: shifted }), shifted.getTime(), 'eventStart alone is still used');
+    },
+  });
+
   H.add('reminders: a notification for an event the scan has not seen still gets its event and meeting link', {
     noNotification: true,
     boot: { notificationPermission: 'granted' },

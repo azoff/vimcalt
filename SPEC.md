@@ -497,7 +497,9 @@ drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the 
 **L18** edge to edge (shell 1.6+: the toolbar and side menu pad for the system bars, the toolbar
 shrunk to hug its 44 px buttons and tucked 4 px into the status bar's lower edge; the right-hand
 event panel pads for both bars as a whole; the floating + / compose buttons, the "Starts in…"
-pop-up and the undo/notice toasts are lifted by the bottom inset; every
+pop-up and the undo/notice toasts are lifted by the bottom inset (the pop-up is hidden while the side
+menu is open); the side menu's sticky logo footer takes the navigation bar's strip, so its list ends
+above the bar; every
 `env(safe-area-inset-*)` in the bundle is rewritten by `VAU.addStyle` to
 `var(--vau-inset-*, env(…))`, which the shell fills from the boot config's `insets` and the
 `insets` bridge message, in CSS px, because WebView leaves the env() values at 0 (the boot config
@@ -1059,7 +1061,10 @@ alarms only decide *when the page runs*, never what it shows.
 - When the shim shows a notification, `VAU.notifyExtrasAsync(title)` (55-reminders) matches it to
   the reminder minutes around now (by title, or the only candidate); when the scan has not seen
   the event it reads Vimcal's events store directly and takes the event with that title starting
-  nearest to now (−30 min to +26 h). The post waits for this up to 5 s, then goes without. It
+  nearest to now (−30 min to +26 h). Starts come from the true instant (`trueStartTime`,
+  `defaultStartTime` / `start_time_utc` / raw times with an offset) before `eventStart`, which is
+  Vimcal's display copy (`convertToTimeZone(trueStart, {timeZone})`) and is hours off when the
+  phone's zone differs from Vimcal's. The post waits for this up to 5 s, then goes without. It
   carries `match {how: scan|direct|none|timeout|error, ms}`, and the shell logs one line per
   notification in the background reminder log: how it matched, how long, which buttons (no titles).
   `conf` is `conferenceUrl`, else Google's hangout/conference data, else a Zoom/Meet/Teams/Webex
