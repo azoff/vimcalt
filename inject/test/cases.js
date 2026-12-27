@@ -310,11 +310,36 @@
         T.eq(times, [minute(now), minute(later.getTime()) - 30 * MIN], 'one minute per future reminder, sorted');
         T.eq(H.postsOf('bg.schedule').pop().times, times, 'posted as bg.schedule');
         new Notification('Example sync', { body: '10 minutes' });
+        await T.until(() => H.postsOf('notify.show').length === 1);
         const ev = H.postsOf('notify.show').pop().event;
         T.eq([ev.key, ev.cal, ev.start, ev.conf, ev.loc, ev.guests], ['ev-1', 'gcal', soon.getTime(), 'https://meet.example.com/abc', 'Example Building, Example City', true], 'notify.show carries the event');
         new Notification('Something else', { body: '' });
+        await T.until(() => H.postsOf('notify.show').length === 2);
         T.eq(H.postsOf('notify.show').pop().event.key, 'ev-1', 'the only reminder this minute when the title differs');
         T.eq(await VAU.api.reminders.openEvent('missing', 'gcal'), 'not-found', 'unknown events are not opened');
+      });
+    },
+  });
+
+  H.add('reminders: a notification for an event the scan has not seen still gets its event and meeting link', {
+    noNotification: true,
+    boot: { notificationPermission: 'granted' },
+    async run(T, VAU) {
+      localStorage.setItem('all-calendars-storage', JSON.stringify(calStore({ gcal: { calendar: { raw_json: { defaultReminders: [] } } } })));
+      const start = new Date(minute(Date.now()) + 10 * MIN);
+      const rows = [
+        { user_event_id: 'ev-zoom', user_calendar_id: 'gcal', eventStart: start, status: 'confirmed', summary: 'Example standup',
+          description: 'Join Zoom Meeting: https://example.zoom.us/j/123456789?pwd=abc. Meeting ID: 123', attendees: ['a@example.com', 'b@example.com'] },
+      ];
+      await withEventsDb(rows, async () => {
+        new Notification('Example standup', { body: 'in 10 minutes' });
+        await T.until(() => H.postsOf('notify.show').length === 1);
+        const ev = H.postsOf('notify.show')[0].event;
+        T.ok(ev, 'event found by a direct lookup');
+        T.eq([ev.key, ev.cal, ev.start, ev.conf, ev.guests], ['ev-zoom', 'gcal', start.getTime(), 'https://example.zoom.us/j/123456789?pwd=abc', true], 'key, start, Zoom link from the description');
+        new Notification('No such event', { body: '' });
+        await T.until(() => H.postsOf('notify.show').length === 2);
+        T.eq(H.postsOf('notify.show')[1].event, null, 'unknown title: shown without an event');
       });
     },
   });
@@ -336,6 +361,7 @@
       T.eq(n.body, 'In 10 minutes', 'body');
       T.eq(n.tag, 'example-1', 'tag');
       T.eq(n.data, { id: 1 }, 'data');
+      await T.until(() => H.postsOf('notify.show').length === 1);
       const show = H.postsOf('notify.show');
       T.eq(show.length, 1, 'notify.show posted');
       T.eq([show[0].title, show[0].body, show[0].tag, typeof show[0].nid], ['Example Event', 'In 10 minutes', 'example-1', 'number'], 'payload');

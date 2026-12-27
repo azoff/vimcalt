@@ -230,7 +230,23 @@ VAU.define('reminders', function () {
   }
 
   function title(ev) {
-    return ev.summaryUpdatedWithVisibility || ev.title || '';
+    return ev.summaryUpdatedWithVisibility || ev.title || ev.summary || (ev.raw_json && ev.raw_json.summary) || '';
+  }
+
+  const MEETING_URL = /https:\/\/[^\s"'<>]*(zoom\.us\/(j|my|w)\/|meet\.google\.com\/|teams\.microsoft\.com\/l\/meetup-join|teams\.live\.com\/meet|webex\.com\/(meet|join))[^\s"'<>]*/i;
+
+  /** The event's meeting link: Vimcal's own field, Google's conference data, else one in the location or description. */
+  function meetingUrl(ev) {
+    const raw = ev.raw_json || {};
+    const entry = ((raw.conferenceData || ev.conferenceData || {}).entryPoints || []).find((p) => p && p.entryPointType === 'video');
+    for (const u of [ev.conferenceUrl, ev.conference_url, ev.hangoutLink, raw.hangoutLink, entry && entry.uri]) {
+      if (safeUrl(u)) return u;
+    }
+    for (const text of [ev.location, raw.location, ev.description, raw.description]) {
+      const m = typeof text === 'string' ? MEETING_URL.exec(text.replace(/&amp;/g, '&')) : null;
+      if (m) return m[0].replace(/[).,;]+$/, '');
+    }
+    return null;
   }
 
   function safeUrl(u) {
@@ -245,19 +261,46 @@ VAU.define('reminders', function () {
     return hit;
   }
 
-  VAU.notifyExtras = function (t) {
-    const hit = lookup(String(t || ''));
-    if (!hit) return null;
+  function extras(hit) {
     const ev = hit.ev;
     const loc = typeof ev.location === 'string' ? ev.location.trim() : '';
     return {
       key: ev.user_event_id,
-      cal: hit.cal || '',
+      cal: hit.cal || ev.user_calendar_id || '',
       start: startOf(ev),
-      conf: safeUrl(ev.conferenceUrl || ev.conference_url),
+      conf: meetingUrl(ev),
       loc: loc && !/^https?:\/\//i.test(loc) ? loc.slice(0, 300) : '',
       guests: Array.isArray(ev.attendees) && ev.attendees.length > 1,
     };
+  }
+
+  VAU.notifyExtras = function (t) {
+    const hit = lookup(String(t || ''));
+    return hit ? extras(hit) : null;
+  };
+
+  /**
+   * Same, but when the scan has not seen the event: read Vimcal's events directly (it has just
+   * read them itself to fire this reminder) and take the event with this title starting nearest
+   * to now, from 30 minutes ago to the next 26 hours.
+   */
+  VAU.notifyExtrasAsync = async function (t) {
+    const quick = VAU.notifyExtras(t);
+    if (quick) return quick;
+    const want = String(t || '');
+    if (!want) return null;
+    const now = Date.now();
+    let best = null;
+    for (const db of await accountDbs()) {
+      await eachEvent(db, (ev) => {
+        if (title(ev) !== want || ev.status === 'cancelled') return;
+        const s = startOf(ev);
+        if (s == null || s < now - 30 * MIN || s > now + HORIZON) return;
+        if (!best || Math.abs(s - now) < Math.abs(best.s - now)) best = { s, ev };
+      });
+      db.close();
+    }
+    return best ? extras({ ev: best.ev, cal: best.ev.user_calendar_id }) : null;
   };
 
   /* ---------------- opening an event */

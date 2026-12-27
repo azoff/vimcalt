@@ -490,7 +490,9 @@ L8 toasts, L9 search view, **L10** containers that Vimcal only lets scroll on `:
 menu `.menu-bar`, event form, …) always scroll, **L11** the calendar-list panel as an overlay
 drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the grid (§5.4b),
 **L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c),
-**L18** edge to edge (shell 1.6+: the toolbar and side menu pad for the system bars; every
+**L18** edge to edge (shell 1.6+: the toolbar and side menu pad for the system bars, the toolbar
+shrunk to hug its 44 px buttons and tucked 4 px into the status bar's lower edge; the right-hand
+event panel pads for both bars as a whole; every
 `env(safe-area-inset-*)` in the bundle is rewritten by `VAU.addStyle` to
 `var(--vau-inset-*, env(…))`, which the shell fills from the boot config's `insets` and the
 `insets` bridge message, in CSS px, because WebView leaves the env() values at 0; the page
@@ -1031,8 +1033,12 @@ alarms only decide *when the page runs*, never what it shows.
 
 ### 7.3 Event-aware reminders
 
-- When the shim shows a notification, `VAU.notifyExtras(title)` (55-reminders) matches it to the
-  reminder minutes around now (by title, or the only candidate) and `notify.show` carries
+- When the shim shows a notification, `VAU.notifyExtrasAsync(title)` (55-reminders) matches it to
+  the reminder minutes around now (by title, or the only candidate); when the scan has not seen
+  the event it reads Vimcal's events store directly and takes the event with that title starting
+  nearest to now (−30 min to +26 h). The post waits for this up to 1.5 s, then goes without.
+  `conf` is `conferenceUrl`, else Google's hangout/conference data, else a Zoom/Meet/Teams/Webex
+  link in the location or description. `notify.show` carries
   `event: {key, cal, start, conf, loc, guests}` (`conf` https only; `loc` free text).
 - Native: id = hash of `key@start` (a second page replaces, never stacks); category `EVENT`,
   `when` = event start; actions **Join** (`ACTION_VIEW` on `conf`, so Meet/Zoom open it),

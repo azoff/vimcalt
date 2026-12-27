@@ -65,14 +65,18 @@ VAU.define('notifications', function () {
         return;
       }
       live.set(nid, this);
-      let event = null;
-      try {
-        // 55-reminders: which event this is, for the tap and the notification's actions.
-        event = typeof VAU.notifyExtras === 'function' ? VAU.notifyExtras(this.title) : null;
-      } catch (e) {
-        event = null;
-      }
-      bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag, event });
+      const post = (event) => bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag, event: event || null });
+      // 55-reminders: which event this is, for the tap and the notification's actions. The direct
+      // lookup reads IndexedDB, so it gets a moment; past that the notification goes out without.
+      const find = typeof VAU.notifyExtrasAsync === 'function' ? VAU.notifyExtrasAsync(this.title) : Promise.resolve(null);
+      let sent = false;
+      const once = (event) => {
+        if (sent) return;
+        sent = true;
+        post(event);
+      };
+      Promise.resolve(find).then(once, () => once(null));
+      setTimeout(() => once(null), 1500);
       setTimeout(() => fire(this, 'show'), 0);
     }
 

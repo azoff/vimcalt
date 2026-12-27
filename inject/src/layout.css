@@ -325,7 +325,10 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
    fills that strip, and the side menu keeps its items clear of both bars. Everything else that
    touches a screen edge already pads with the safe-area insets (rewritten to --vau-inset-*). */
 #layout.app-wrapper-mobile .weekly-tool-bar {
-  height: auto !important; min-height: calc(65px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+  /* Vimcal's 65 px bar has ~10 px of air around its 44 px buttons; under a status bar that air is
+     wasted height, so the bar hugs its buttons and tucks 4 px into the status bar's lower edge. */
+  height: auto !important; min-height: calc(46px + env(safe-area-inset-top));
+  padding-top: max(0px, calc(env(safe-area-inset-top) - 4px));
 }
 #layout.app-wrapper-mobile .menu-bar {
   box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
