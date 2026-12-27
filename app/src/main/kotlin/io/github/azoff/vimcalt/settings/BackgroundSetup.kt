@@ -2,10 +2,15 @@ package io.github.azoff.vimcalt.settings
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.net.toUri
+import io.github.azoff.vimcalt.BuildConfig
 import io.github.azoff.vimcalt.R
 import io.github.azoff.vimcalt.bg.BackgroundReminders
 import java.text.DateFormat
@@ -86,10 +91,18 @@ class BackgroundSetup(
             activity.getString(R.string.settings_bg_log_off)
         }
         val lines = bg.history().reversed().ifEmpty { listOf(activity.getString(R.string.settings_bg_log_empty)) }
+        val text = head + "\n\n" + lines.joinToString("\n")
         AlertDialog.Builder(activity)
             .setTitle(R.string.settings_bg_log)
-            .setMessage(head + "\n\n" + lines.joinToString("\n"))
+            .setMessage(text)
             .setPositiveButton(android.R.string.ok, null)
+            // Times, counts and match outcomes only (no titles), so it is safe to paste into a bug report.
+            .setNeutralButton(R.string.settings_bg_log_copy) { _, _ ->
+                val cm = activity.getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.settings_bg_log), "Vimcalt ${BuildConfig.VERSION_NAME}\n$text"))
+                // Android 13+ shows its own "copied" confirmation.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(activity, R.string.settings_bg_log_copied, Toast.LENGTH_SHORT).show()
+            }
             .show()
     }
 }
