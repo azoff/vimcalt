@@ -25,6 +25,26 @@ data class NotifyEvent(
         else "https://www.google.com/maps/dir/?api=1&destination=" + URLEncoder.encode(loc, "UTF-8")
 
     companion object {
+        /**
+         * One log line on how a notification was matched to its event: by the page's scan, a
+         * direct lookup, or not at all, how long that took, and which buttons it got. No titles.
+         */
+        fun matchLine(body: JSONObject, event: NotifyEvent?, where: String): String {
+            val m = body.optJSONObject("match")
+            val how = m?.optString("how")?.take(48)?.ifEmpty { null } ?: "unknown"
+            val ms = m?.optLong("ms", -1L) ?: -1L
+            val got = when {
+                event == null -> "no event: no buttons"
+                else -> listOfNotNull(
+                    "event",
+                    if (event.conf != null) "Join" else "no meeting link",
+                    if (event.guests) "Email guests" else null,
+                    if (event.loc.isNotEmpty()) "Directions" else null,
+                ).joinToString(", ")
+            }
+            return "notification ($where): matched by $how" + (if (ms >= 0) " in ${ms} ms" else "") + "; $got"
+        }
+
         fun parse(obj: JSONObject?): NotifyEvent? {
             if (obj == null) return null
             val key = obj.optString("key").takeIf { it.isNotEmpty() && it.length <= 512 } ?: return null

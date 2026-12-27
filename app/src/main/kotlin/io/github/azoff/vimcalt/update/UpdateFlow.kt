@@ -18,6 +18,11 @@ class UpdateFlow(
     private val activeBundleVersion: () -> Int,
     /** A new bundle is cached; re-install the document-start script, and reload if asked. */
     private val onBundleInstalled: (reloadNow: Boolean) -> Unit,
+    /**
+     * Where progress and results go instead of toasts (the settings page shows them under its
+     * Check for updates row): a message, or null to clear it, and whether work is running.
+     */
+    private val status: ((message: Int?, busy: Boolean) -> Unit)? = null,
 ) {
     private var checking = false
     private var downloading = false
@@ -31,16 +36,19 @@ class UpdateFlow(
             return
         }
         checking = true
-        if (manual) toast(R.string.update_checking)
+        if (manual) say(R.string.update_checking, busy = true)
         checker.check(manual, activeBundleVersion()) { result ->
             checking = false
             if (!alive()) return@check
             when (result) {
-                is UpdateChecker.Result.Offer -> offer(result.offer)
-                UpdateChecker.Result.UpToDate -> if (manual) toast(R.string.update_up_to_date)
-                UpdateChecker.Result.NoRelease -> if (manual) toast(R.string.update_no_release)
-                UpdateChecker.Result.BadSignature -> if (manual) toast(R.string.update_bad_signature)
-                UpdateChecker.Result.Failed -> if (manual) toast(R.string.update_failed)
+                is UpdateChecker.Result.Offer -> {
+                    status?.invoke(null, false)
+                    offer(result.offer)
+                }
+                UpdateChecker.Result.UpToDate -> if (manual) say(R.string.update_up_to_date)
+                UpdateChecker.Result.NoRelease -> if (manual) say(R.string.update_no_release)
+                UpdateChecker.Result.BadSignature -> if (manual) say(R.string.update_bad_signature)
+                UpdateChecker.Result.Failed -> if (manual) say(R.string.update_failed)
                 UpdateChecker.Result.NotDue -> Unit
             }
         }
@@ -87,14 +95,15 @@ class UpdateFlow(
 
     private fun downloadBundle(m: ReleaseManifest) {
         downloading = true
-        toast(R.string.update_downloading)
+        say(R.string.update_downloading, busy = true)
         checker.downloadBundle(m) { ok ->
             downloading = false
             if (!alive()) return@downloadBundle
             if (!ok) {
-                toast(R.string.update_download_failed)
+                say(R.string.update_download_failed)
                 return@downloadBundle
             }
+            status?.invoke(R.string.update_bundle_ready_short, false)
             onBundleInstalled(false)
             AlertDialog.Builder(activity)
                 .setTitle(R.string.update_bundle_title)
@@ -107,12 +116,13 @@ class UpdateFlow(
 
     private fun downloadApk(m: ReleaseManifest) {
         downloading = true
-        toast(R.string.update_downloading)
+        say(R.string.update_downloading, busy = true)
         checker.downloadApk(m) { file ->
             downloading = false
             if (!alive()) return@downloadApk
+            status?.invoke(null, false)
             when {
-                file == null -> toast(R.string.update_download_failed)
+                file == null -> say(R.string.update_download_failed)
                 ApkInstaller.canInstall(activity) -> {
                     if (!ApkInstaller.install(activity, file)) toast(R.string.update_no_installer)
                 }
@@ -139,4 +149,9 @@ class UpdateFlow(
     private fun alive() = !activity.isFinishing && !activity.isDestroyed
 
     private fun toast(res: Int) = Toast.makeText(activity, res, Toast.LENGTH_SHORT).show()
+
+    private fun say(res: Int, busy: Boolean = false) {
+        val s = status
+        if (s != null) s(res, busy) else toast(res)
+    }
 }

@@ -202,6 +202,9 @@ class MainActivity : Activity() {
         super.onPause()
         // Deliberately no webView.onPause()/pauseTimers(): reminders run on page timers (SPEC §7.1).
         CookieManager.getInstance().flush()
+        // Vimcal holds a new or changed event until its undo window ends; the page confirms it now,
+        // before a swipe from recents can end the process (57-commit-on-leave).
+        if (pageReady) bridge.send("app.background")
         requestReminderScan("app closed")
     }
 
@@ -504,14 +507,18 @@ class MainActivity : Activity() {
             // Diagnostics banner "Check" button.
             "update.check" -> updates.check(manual = true)
             "log" -> VauLog.d("page[${body.optString("level", "info")}]: ${body.optString("msg").take(500)}")
-            "notify.show" -> notifications.show(
-                nid = body.optInt("nid", -1),
-                title = body.optString("title"),
-                body = body.optString("body"),
-                tag = body.optString("tag").ifEmpty { null },
-                pageGeneration = pageGeneration,
-                event = NotifyEvent.parse(body.optJSONObject("event")),
-            )
+            "notify.show" -> {
+                val event = NotifyEvent.parse(body.optJSONObject("event"))
+                bg.log(NotifyEvent.matchLine(body, event, "app open"))
+                notifications.show(
+                    nid = body.optInt("nid", -1),
+                    title = body.optString("title"),
+                    body = body.optString("body"),
+                    tag = body.optString("tag").ifEmpty { null },
+                    pageGeneration = pageGeneration,
+                    event = event,
+                )
+            }
             "bars" -> {
                 // Light icons on a dark page, dark icons on a light one.
                 val light = if (body.optBoolean("dark", true)) 0 else
@@ -642,7 +649,12 @@ class MainActivity : Activity() {
     private fun onSettingsResult(data: Intent?) {
         if (bgAtSettings != (bg.enabled to bg.refreshMinutes)) onBackgroundRemindersChanged()
         bgAtSettings = null
-        when (data?.getStringExtra(SettingsActivity.EXTRA_ACTION)) {
+        val action = data?.getStringExtra(SettingsActivity.EXTRA_ACTION)
+        // Settings downloaded a bundle: install it now, reloading if the user chose Reload now there.
+        if (data?.getBooleanExtra(SettingsActivity.EXTRA_BUNDLE_INSTALLED, false) == true) {
+            onBundleInstalled(reloadNow = action == SettingsActivity.ACTION_RELOAD)
+        }
+        when (action) {
             SettingsActivity.ACTION_CHECK_UPDATES -> updates.check(manual = true)
             SettingsActivity.ACTION_CLEAR_SITE_DATA -> clearSiteData()
             SettingsActivity.ACTION_RESET_BUNDLE -> resetBundleToEmbedded()

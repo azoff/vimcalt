@@ -303,7 +303,11 @@ and one nested screen each. Reminders: background switch, check interval, notifi
 battery permissions, reminder log. Sign-in: method (§6), link approval. Updates: check, reset
 bundle to embedded. About: app and bundle versions, source code, remote debugging (opt-in
 `WebView.setWebContentsDebuggingEnabled`, for chrome://inspect over adb). Actions that need the
-page (check for updates, clear site data, reset bundle) return to MainActivity as a result.
+page (clear site data, reset bundle) return to MainActivity as a result. Check for updates (1.8+)
+runs in the settings page itself (its own `UpdateFlow` with a `status` callback): a spinner on the
+row and the outcome as its summary; offers and downloads use the usual dialogs there, and a
+downloaded bundle is reported back (`bundleInstalled`, plus action `reload` for Reload now) so
+MainActivity installs it.
 
 ### 3.2 Mobile mode invariant
 
@@ -617,6 +621,17 @@ abbreviation, which opens Time Travel. `41-time-zone` puts a button there with t
 fiber; the phone's zone as fallback), re-read every 30 s. A tap sends Vimcal's Time Travel
 shortcut `Z` (keydown/keypress/keyup on `document.body`, `which` forced for Mousetrap), which
 opens the same "Time Travel" zone picker as on desktop.
+
+### 5.4e0 `commit-on-leave` — pending changes survive closing the app [fragile]
+
+Vimcal saves a new, moved or deleted event as a deferred mutation: the server holds it until the
+page confirms it, which the undo pop-up does when its timer (`UNDO_WINDOW_SECONDS`) ends
+(`COMMIT_PENDING_MUTATION_NOW`). Swiping the app away inside that window lost the change. On the
+shell's `app.background` (1.8+, every onPause, before recents can end the process), on
+`bg.request` (older shells with background reminders on), and on `visibilitychange` → hidden or
+`pagehide`, `57-commit-on-leave` finds the mounted component holding `_pendingMutationContext`
+(React fiber walk from `#root`) and calls its own `commitShownPendingMutation()`, as Vimcal does
+before the next change. The undo window ends early in exchange.
 
 ### 5.4e `menu-extras` — Settings and version in the side menu [fragile]
 
@@ -1042,7 +1057,9 @@ alarms only decide *when the page runs*, never what it shows.
 - When the shim shows a notification, `VAU.notifyExtrasAsync(title)` (55-reminders) matches it to
   the reminder minutes around now (by title, or the only candidate); when the scan has not seen
   the event it reads Vimcal's events store directly and takes the event with that title starting
-  nearest to now (−30 min to +26 h). The post waits for this up to 1.5 s, then goes without.
+  nearest to now (−30 min to +26 h). The post waits for this up to 5 s, then goes without. It
+  carries `match {how: scan|direct|none|timeout|error, ms}`, and the shell logs one line per
+  notification in the background reminder log: how it matched, how long, which buttons (no titles).
   `conf` is `conferenceUrl`, else Google's hangout/conference data, else a Zoom/Meet/Teams/Webex
   link in the location or description. `notify.show` carries
   `event: {key, cal, start, conf, loc, guests}` (`conf` https only; `loc` free text).

@@ -15,6 +15,9 @@ import android.Manifest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import io.github.azoff.vimcalt.notify.NotificationBridge
+import io.github.azoff.vimcalt.update.BundleStore
+import io.github.azoff.vimcalt.update.UpdateChecker
+import io.github.azoff.vimcalt.update.UpdateFlow
 import androidx.appcompat.widget.Toolbar
 import androidx.core.net.toUri
 import androidx.preference.ListPreference
@@ -37,6 +40,41 @@ import io.github.azoff.vimcalt.bg.WakePlan
  */
 class SettingsActivity : AppCompatActivity() {
     private lateinit var toolbar: Toolbar
+
+    /** Check for updates runs here, its progress under the row, so the page stays put while it does. */
+    val updates: UpdateFlow by lazy {
+        val store = BundleStore(this)
+        UpdateFlow(
+            activity = this,
+            checker = UpdateChecker(this, store),
+            activeBundleVersion = { intent.getIntExtra(EXTRA_BUNDLE_VERSION, store.active().version) },
+            onBundleInstalled = { reloadNow ->
+                bundleInstalled = true
+                if (reloadNow) finishWith(ACTION_RELOAD) else setResult(RESULT_OK, result(null))
+            },
+            status = { message, busy ->
+                updateStatus = message?.let { getString(it) }
+                updateBusy = busy
+                statusListener?.invoke()
+            },
+        )
+    }
+    var updateStatus: String? = null
+        private set
+    var updateBusy = false
+        private set
+    var statusListener: (() -> Unit)? = null
+    private var bundleInstalled = false
+
+    override fun onResume() {
+        super.onResume()
+        updates.onResume() // continues an APK install after the "Install unknown apps" screen
+    }
+
+    private fun result(action: String?) = Intent().apply {
+        if (action != null) putExtra(EXTRA_ACTION, action)
+        putExtra(EXTRA_BUNDLE_INSTALLED, bundleInstalled)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +118,7 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Ends settings and asks MainActivity to do [action] on the page. */
     fun finishWith(action: String) {
-        setResult(RESULT_OK, Intent().putExtra(EXTRA_ACTION, action))
+        setResult(RESULT_OK, result(action))
         finish()
     }
 
@@ -199,7 +237,14 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private fun buildUpdates() {
-            preferenceScreen.addPreference(action(K_CHECK, R.string.settings_check_updates) { host.finishWith(ACTION_CHECK_UPDATES) })
+            preferenceScreen.addPreference(SpinnerPreference(requireContext()).apply {
+                key = K_CHECK
+                setTitle(R.string.settings_check_updates)
+                isPersistent = false
+                setOnPreferenceClickListener { host.updates.check(manual = true); true }
+            })
+            host.statusListener = { showUpdateStatus() }
+            showUpdateStatus()
             val resetTo = extras.getIntExtra(EXTRA_RESETTABLE_TO, -1)
             if (resetTo >= 0) {
                 preferenceScreen.addPreference(action(K_RESET, R.string.settings_reset_bundle_title) {
@@ -267,7 +312,7 @@ class SettingsActivity : AppCompatActivity() {
                 isVisible = auth.method == AuthMethod.LINK_CAPTURE
                 setSummary(if (auth.isLinkCaptureApproved()) R.string.settings_link_approved_long else R.string.settings_link_not_approved_long)
             }
-            findPreference<Preference>(K_CHECK)?.summary = getString(R.string.settings_updates_summary, BuildConfig.VERSION_NAME, bundleVersion())
+            showUpdateStatus()
         }
 
         private fun refreshSoon() = view?.post { refresh() }
@@ -359,6 +404,18 @@ class SettingsActivity : AppCompatActivity() {
                 parent.addPreference(this)
             }
 
+        private fun showUpdateStatus() {
+            val row = findPreference<SpinnerPreference>(K_CHECK) ?: return
+            row.summary = host.updateStatus ?: getString(R.string.settings_updates_summary, BuildConfig.VERSION_NAME, bundleVersion())
+            row.busy = host.updateBusy
+            row.isEnabled = !host.updateBusy
+        }
+
+        override fun onDestroyView() {
+            if (page == PAGE_UPDATES) host.statusListener = null
+            super.onDestroyView()
+        }
+
         private fun action(key: String, title: Int, onTap: () -> Unit): Preference =
             Preference(requireContext()).apply {
                 this.key = key
@@ -405,6 +462,8 @@ class SettingsActivity : AppCompatActivity() {
         const val EXTRA_BUNDLE_PLACEHOLDER = "io.github.azoff.vimcalt.settings.BUNDLE_PLACEHOLDER"
         const val EXTRA_RESETTABLE_TO = "io.github.azoff.vimcalt.settings.RESETTABLE_TO"
         const val ACTION_CHECK_UPDATES = "check_updates"
+        const val ACTION_RELOAD = "reload"
+        const val EXTRA_BUNDLE_INSTALLED = "bundleInstalled"
         const val ACTION_CLEAR_SITE_DATA = "clear_site_data"
         const val ACTION_RESET_BUNDLE = "reset_bundle"
         const val REPO_URL = "https://github.com/azoff/vimcalt"

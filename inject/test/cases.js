@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'time-zone', 'view-switcher', 'menu-extras', 'notifications', 'reminders', 'auth-relay', 'demo', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'time-zone', 'view-switcher', 'menu-extras', 'notifications', 'reminders', 'commit-on-leave', 'auth-relay', 'demo', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -744,6 +744,19 @@
       document.removeEventListener('mousedown', onDown);
       T.eq([closed, outside], [1, 1], 'date picker closed by its X, time list by an outside mousedown');
       box.remove();
+    },
+  });
+
+  H.add('commit-on-leave: pending Vimcal changes are committed when the app goes to the background', {
+    async run(T, VAU) {
+      H.buildHome();
+      const C = VAU.api['commit-on-leave'];
+      let commits = 0;
+      const host = { _pendingMutationContext: { tok1: {} }, commitShownPendingMutation() { commits++; this._pendingMutationContext = {}; } };
+      T.eq(C.commitPending('test', host), 1, 'one pending change found');
+      T.eq(commits, 1, 'committed through Vimcal\'s own method');
+      T.eq(C.commitPending('test', host), 0, 'nothing pending: no call');
+      T.eq(commits, 1, 'still one');
     },
   });
 

@@ -65,18 +65,26 @@ VAU.define('notifications', function () {
         return;
       }
       live.set(nid, this);
-      const post = (event) => bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag, event: event || null });
+      const t0 = Date.now();
+      // `match` says how the event was found (for the shell's log: no titles, only how and how long).
+      const post = (event, how) =>
+        bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag, event: event || null, match: { how, ms: Date.now() - t0 } });
       // 55-reminders: which event this is, for the tap and the notification's actions. The direct
-      // lookup reads IndexedDB, so it gets a moment; past that the notification goes out without.
-      const find = typeof VAU.notifyExtrasAsync === 'function' ? VAU.notifyExtrasAsync(this.title) : Promise.resolve(null);
-      let sent = false;
-      const once = (event) => {
-        if (sent) return;
-        sent = true;
-        post(event);
-      };
-      Promise.resolve(find).then(once, () => once(null));
-      setTimeout(() => once(null), 1500);
+      // lookup reads IndexedDB, which can be slow on a phone; past 5 s the notification goes without.
+      const quick = typeof VAU.notifyExtras === 'function' ? VAU.notifyExtras(this.title) : null;
+      if (quick) {
+        post(quick, 'scan');
+      } else {
+        const find = typeof VAU.notifyExtrasAsync === 'function' ? VAU.notifyExtrasAsync(this.title) : Promise.resolve(null);
+        let sent = false;
+        const once = (event, how) => {
+          if (sent) return;
+          sent = true;
+          post(event, how);
+        };
+        Promise.resolve(find).then((ev) => once(ev, ev ? 'direct' : 'none'), (e) => once(null, 'error ' + String((e && e.name) || e).slice(0, 40)));
+        setTimeout(() => once(null, 'timeout'), 5000);
+      }
       setTimeout(() => fire(this, 'show'), 0);
     }
 

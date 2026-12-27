@@ -167,6 +167,7 @@ class BackgroundPageService : Service() {
                     if (notifications.permissionState() == "granted") "reminder notification shown"
                     else "reminder not shown: notifications are off for Vimcalt"
                 )
+                bg.log(NotifyEvent.matchLine(body, NotifyEvent.parse(body.optJSONObject("event")), "background"))
                 notifications.show(
                     nid = body.optInt("nid", -1),
                     title = body.optString("title"),
