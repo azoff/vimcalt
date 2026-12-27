@@ -500,7 +500,9 @@ event panel pads for both bars as a whole; the floating + / compose buttons, the
 pop-up and the undo/notice toasts are lifted by the bottom inset; every
 `env(safe-area-inset-*)` in the bundle is rewritten by `VAU.addStyle` to
 `var(--vau-inset-*, env(…))`, which the shell fills from the boot config's `insets` and the
-`insets` bridge message, in CSS px, because WebView leaves the env() values at 0; the page
+`insets` bridge message, in CSS px, because WebView leaves the env() values at 0 (the boot config
+carries the last run's insets, saved in ShellPrefs, and is rebuilt when the window's first insets
+arrive before the page starts, so a cold start does not paint unpadded and then jump); the page
 posts `bars {dark}` so the shell picks light or dark system-bar icons),
 **L18** no hover hints, **L19** date and time pickers (§5.4f).
 

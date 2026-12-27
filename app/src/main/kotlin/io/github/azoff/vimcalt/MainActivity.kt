@@ -84,7 +84,9 @@ class MainActivity : Activity() {
     /** The bundle of the live page has sent `ready`. */
     private var pageReady = false
     /** System-bar insets in CSS px, as last sent to the page. */
+    /** Starts as the last run's insets (ShellPrefs.lastInsets) until this window reports its own. */
     private var pageInsets: JSONObject? = null
+    private var insetsKnown = false
     /** Why the page was last asked to re-scan reminders (logged with its answer), or null. */
     private var scanReason: String? = null
 
@@ -131,6 +133,7 @@ class MainActivity : Activity() {
             return
         }
 
+        pageInsets = prefs.lastInsets?.let { runCatching { JSONObject(it) }.getOrNull() }
         bridge = Bridge(::onBridgeMessage)
         val wv = VimcalWebView.create(this, bridge)
         wv.webViewClient = ShellWebViewClient()
@@ -154,9 +157,14 @@ class MainActivity : Activity() {
                 .put("bottom", if (ime.bottom > 0) 0.0 else (bars.bottom / d).toDouble())
                 .put("left", bars.left / d)
             if (css.toString() != pageInsets?.toString()) {
+                val first = !insetsKnown
+                insetsKnown = true
                 pageInsets = css
+                if (ime.bottom == 0) prefs.lastInsets = css.toString()
                 val sent = bridge.send("insets", css)
                 VauLog.d("insets: $css sent=$sent")
+                // Before the page has started, rebuild its boot config so its first paint pads for the bars.
+                if (first && !sent && !pageReady) installScript(authRelay = relayUrl != null)
             }
             WindowInsets.CONSUMED
         }

@@ -18,6 +18,11 @@ class ShellPrefs(context: Context) : PendingStore {
         set(value) = prefs.edit { putString(KEY_AUTH_METHOD, value.key) }
 
     /** Lets a computer with adb access inspect the page (chrome://inspect). Off unless turned on in About. */
+    /** The page's last system-bar insets (CSS px JSON), so a cold start's first paint already pads for the bars. */
+    var lastInsets: String?
+        get() = prefs.getString(KEY_LAST_INSETS, null)
+        set(value) = prefs.edit { putString(KEY_LAST_INSETS, value) }
+
     var remoteDebugging: Boolean
         get() = prefs.getBoolean(KEY_REMOTE_DEBUGGING, false)
         set(value) = prefs.edit { putBoolean(KEY_REMOTE_DEBUGGING, value) }
@@ -50,6 +55,7 @@ class ShellPrefs(context: Context) : PendingStore {
     private companion object {
         const val KEY_AUTH_METHOD = "auth.method"
         const val KEY_REMOTE_DEBUGGING = "remoteDebugging"
+        const val KEY_LAST_INSETS = "lastInsets"
         const val KEY_PENDING_PROVIDER = "auth.pending.provider"
         const val KEY_PENDING_STATE = "auth.pending.state"
         const val KEY_PENDING_STARTED = "auth.pending.startedAt"
