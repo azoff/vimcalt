@@ -538,6 +538,7 @@ Swipe navigation is in §5.4b.
 | Where | Swipe | Result |
 |---|---|---|
 | calendar grid (`.rbc-time-view`, `.rbc-month-view`), nothing open | left / right | next / previous period: a click on Vimcal's toolbar arrows (`.main-calendar-tool-bar-navigation-wrapper > button`, [0] = previous, [1] = next), so it follows whatever view is showing |
+| a month calendar (`.react-calendar` with its own arrows: the mini calendar in the calendar list, date pickers), not an edge band | left / right | next / previous month: a click on its `.react-calendar__navigation__next-button` / `prev-button`; wins over closing the drawer or a panel it sits in |
 | left-edge band, nothing open | right | side menu |
 | right-edge band, nothing open | left | calendar list |
 | anywhere, side menu open | left | close it |
@@ -600,6 +601,12 @@ component found through the fiber of `#layout`; success = `#settings_modal-id` e
 **`Vimcalt v<shell>/<bundle>`** (`__VAU_BOOT.shellVersion` / `VAU.version`; bundle only without a
 shell version) posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
 it with `ACTION_VIEW`; desktop fallback `window.open`).
+
+With a native shell, **Vimcalt settings & updates** posts `open.settings`, and **Send a test
+notification** sends `new Notification("Vimcalt test notification", {tag: "vau-test"})` through
+`window.Notification` (the shim on the phone, so the same path as Vimcal's reminders), asking
+for permission first when it is `default`. The row's label says what happened for 6 s: sent,
+notifications off (allow them in Android settings), or not shown.
 
 ### 5.4f Modals on the phone (layout.css L7, L13–L16, L19; `30-layout`) [fragile]
 

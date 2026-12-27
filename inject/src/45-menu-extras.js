@@ -1,4 +1,5 @@
-/* 45-menu-extras: "Settings" and the Vimcalt version line at the bottom of Vimcal's side menu. [fragile]
+/* 45-menu-extras: "Settings", Vimcalt's settings, a test notification and the Vimcalt version line
+ * at the bottom of Vimcal's side menu. [fragile]
  *
  * Settings opens Vimcal's own settings modal the way the desktop does: its Ctrl+, hotkey
  * (Mousetrap on document; Cmd+, on a Mac). If no modal shows up, the open method is called on the
@@ -92,6 +93,29 @@ VAU.define('menu-extras', function () {
     if (bridge) bridge.post('open.settings', {});
   }
 
+  /* Send a notification through window.Notification, the same path Vimcal's reminders take
+   * (Push.js -> Notification shim -> notify.show -> Android). The row's label says what happened. */
+  const TEST_LABEL = 'Send a test notification';
+  function testNotification(row) {
+    const label = row.querySelector('.side-menu-description-text');
+    const say = (text) => {
+      label.textContent = text;
+      clearTimeout(row._vauReset);
+      row._vauReset = setTimeout(() => (label.textContent = TEST_LABEL), 6000);
+    };
+    const N = window.Notification;
+    if (typeof N !== 'function') return say('Notifications are not available here');
+    const ask = N.permission === 'default' ? Promise.resolve(N.requestPermission()) : Promise.resolve(N.permission);
+    ask
+      .then((state) => {
+        if (state !== 'granted') return say('Notifications are off: allow them for Vimcalt in Android settings');
+        const n = new N('Vimcalt test notification', { body: 'Reminders reach you like this while Vimcalt is open.', tag: 'vau-test' });
+        n.onerror = () => say('The notification could not be shown');
+        say('Sent: check your notifications');
+      })
+      .catch(() => say('The notification could not be shown'));
+  }
+
   function item(id, text, onTap) {
     const row = document.createElement('div');
     row.id = id;
@@ -105,7 +129,7 @@ VAU.define('menu-extras', function () {
     row.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      onTap();
+      onTap(row);
     });
     return row;
   }
@@ -116,9 +140,12 @@ VAU.define('menu-extras', function () {
   section.className = 'side-menu-tool-bar-section-wrapper';
   const label = versionLabel(VAU.boot.shellVersion, VAU.version);
   section.append(item('vau-menu-settings', 'Settings', openSettings));
-  if (VAU.boot.shellVersion) section.append(item('vau-menu-app-settings', 'Vimcalt settings & updates', openAppSettings));
+  if (VAU.boot.shellVersion) {
+    section.append(item('vau-menu-app-settings', 'Vimcalt settings & updates', openAppSettings));
+    section.append(item('vau-menu-test-notification', TEST_LABEL, testNotification));
+  }
   section.append(item('vau-menu-version', label, openRepo));
   VAU.keepIn(section, HOST, (host, el) => host.appendChild(el));
 
-  return { openSettings, openAppSettings, openRepo, versionLabel, label, REPO_URL };
+  return { openSettings, openAppSettings, openRepo, testNotification, versionLabel, label, REPO_URL };
 });

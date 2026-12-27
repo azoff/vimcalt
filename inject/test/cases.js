@@ -384,6 +384,10 @@
       T.eq(A(s({ dir: 'left', edge: 'right', open: 'other' })), null, 'right edge under a panel: nothing');
       T.eq(A(s({ dir: 'left', onGrid: true, open: 'other' })), null, 'no navigation under a panel');
       T.eq(A(s({ dir: null })), null, 'no swipe');
+      T.eq(A(s({ dir: 'left', onMonth: true, open: 'calendars' })), 'monthNext', 'mini calendar, left: next month');
+      T.eq(A(s({ onMonth: true, open: 'calendars' })), 'monthPrev', 'mini calendar, right: previous month, not close');
+      T.eq(A(s({ onMonth: true, open: 'other' })), 'monthPrev', 'date picker in a form: previous month');
+      T.eq(A(s({ dir: 'left', onMonth: true, edge: 'right' })), 'calendars', 'edge swipes still win');
     },
   });
 
@@ -554,6 +558,28 @@
     },
   });
 
+  H.add('menu-extras: test notification goes through the shim, asks first, says what happened', {
+    boot: { shellVersion: '1.2.3' },
+    noNotification: true,
+    onNative(msg) {
+      if (msg.t === 'notify.requestPermission') setTimeout(() => H.nativeSend({ t: 'notify.permission', re: msg.id, state: 'granted' }), 10);
+    },
+    async run(T, VAU) {
+      H.buildHome();
+      const menu = document.querySelector('#side-menu-bar-container');
+      menu.innerHTML = '<div class="menu-bar"><div class="menu-bar-wrapper"><div class="side-menu-tool-bar-section-wrapper"></div></div></div>';
+      await T.until(() => document.getElementById('vau-menu-test-notification'));
+      const row = document.getElementById('vau-menu-test-notification');
+      T.eq(row.textContent, 'Send a test notification', 'row in the side menu');
+      row.click();
+      await T.until(() => H.postsOf('notify.show').length > 0);
+      T.eq(H.postsOf('notify.requestPermission').length, 1, 'asked for permission first');
+      const shown = H.postsOf('notify.show')[0];
+      T.eq([shown.title, shown.tag], ['Vimcalt test notification', 'vau-test'], 'posted notify.show');
+      T.eq(row.textContent, 'Sent: check your notifications', 'row says it was sent');
+    },
+  });
+
   H.add('gestures: grid swipes drive the toolbar arrows, scrolls and long-presses do not', {
     async run(T, VAU) {
       H.buildHome();
@@ -614,6 +640,40 @@
       H.nativeSend({ t: 'back', id: 3 });
       T.eq(H.postsOf('back.result').map((r) => r.handled), [true, true, false], 'Back closes the side menu, then is unhandled');
       T.eq(H.nav, [], 'no navigation at any point');
+    },
+  });
+
+  H.add('gestures: swipes on a month calendar page its months and keep the drawer open', {
+    async run(T, VAU) {
+      H.buildHome();
+      const D = VAU.api.drawers;
+      const panel = document.querySelector('.side-panel-container');
+      const cal = document.createElement('div');
+      cal.className = 'react-calendar monthly-calendar';
+      const nav = document.createElement('div');
+      nav.className = 'react-calendar__navigation';
+      const months = [];
+      for (const k of ['prev2', 'prev', 'label', 'next', 'next2']) {
+        const b = document.createElement('button');
+        b.className = k === 'label' ? 'react-calendar__navigation__label' : 'react-calendar__navigation__arrow react-calendar__navigation__' + k + '-button';
+        b.addEventListener('click', () => months.push(k));
+        nav.appendChild(b);
+      }
+      const tile = document.createElement('button');
+      tile.className = 'react-calendar__tile';
+      cal.append(nav, tile);
+      panel.prepend(cal);
+      D.openCalendars();
+      const r = tile.getBoundingClientRect();
+      const y = Math.round(r.top + r.height / 2);
+      H.swipe(tile, 300, y, 150, y + 4, 120);
+      T.eq(months, ['next'], 'swipe left: next month');
+      H.swipe(tile, 150, y, 300, y - 3, 120);
+      T.eq(months, ['next', 'prev'], 'swipe right: previous month');
+      T.eq(D.state(), 'calendars', 'the drawer stays open');
+      H.swipe(tile, 300, y, 305, y + 150, 150);
+      T.eq(months.length, 2, 'vertical scrolls do nothing');
+      T.eq(H.nav, [], 'the main calendar does not move');
     },
   });
 

@@ -2,6 +2,8 @@
  *
  *   on the calendar grid   swipe left / right = next / previous period, through Vimcal's own
  *                          toolbar arrows (whatever view is showing)
+ *   on a month calendar    swipe left / right = next / previous month, through its own arrows:
+ *                          the mini calendar in the calendar list, the date pickers in forms
  *   from the left edge     swipe right = Vimcal's side menu; with a panel or modal open: Back
  *   from the right edge    swipe left = the calendar list
  *   with a drawer open     a swipe towards its own edge closes it (left for the side menu, right
@@ -71,14 +73,16 @@ VAU.gesture = (function () {
   }
 
   /**
-   * What a finished swipe does. s = {dir, edge, open, onGrid}:
+   * What a finished swipe does. s = {dir, edge, open, onGrid, onMonth}:
    * edge = null | "left" | "right" (the band the touch started in),
-   * open = null | "calendars" | "menu" | "other" (a panel, pop-up, modal or sheet).
-   * Returns "next" | "prev" | "calendars" | "menu" | "close" | "back" | null.
+   * open = null | "calendars" | "menu" | "other" (a panel, pop-up, modal or sheet),
+   * onMonth = the touch started on a month calendar (mini calendar, date picker).
+   * Returns "next" | "prev" | "monthNext" | "monthPrev" | "calendars" | "menu" | "close" | "back" | null.
    */
   function action(s) {
     if (!s || !s.dir) return null;
     const right = s.dir === 'right';
+    if (s.onMonth && !s.edge) return right ? 'monthPrev' : 'monthNext'; // wins over closing the drawer under it
     if (s.open === 'menu') return right ? null : 'close'; // the side menu leaves to the left
     if (s.open === 'calendars') return right ? 'close' : null; // the calendar list leaves to the right
     if (s.open === 'other') return right && s.edge === 'left' ? 'back' : null;
@@ -133,6 +137,9 @@ VAU.define('gestures', function () {
   const cfg = Object.assign({}, G.DEFAULTS, VAU.config.gestures || {});
   const GRID = '#layout.app-wrapper-mobile .rbc-time-view, #layout.app-wrapper-mobile .rbc-month-view';
   const NAV_BUTTONS = '#layout.app-wrapper-mobile .main-calendar-tool-bar-navigation-wrapper > button';
+  const MONTH = '.react-calendar';
+  const MONTH_PREV = ':scope > .react-calendar__navigation > .react-calendar__navigation__prev-button';
+  const MONTH_NEXT = ':scope > .react-calendar__navigation > .react-calendar__navigation__next-button';
   const stats = { swipes: 0, last: null };
   const track = G.tracker(cfg);
   let ctx = null;
@@ -145,6 +152,17 @@ VAU.define('gestures', function () {
       return false;
     }
     buttons[step < 0 ? 0 : 1].click();
+    return true;
+  }
+
+  /** Previous (-1) or next (+1) month on the react-calendar the swipe started on. */
+  function navigateMonth(cal, step) {
+    const button = cal && cal.isConnected ? cal.querySelector(step < 0 ? MONTH_PREV : MONTH_NEXT) : null;
+    if (!button || button.disabled) {
+      VAU.log('warn', 'month arrows not found');
+      return false;
+    }
+    button.click();
     return true;
   }
 
@@ -168,10 +186,14 @@ VAU.define('gestures', function () {
     return false;
   }
 
-  function perform(what) {
+  function perform(what, month) {
     const drawers = VAU.mod('drawers');
     const layout = VAU.mod('layout');
     switch (what) {
+      case 'monthNext':
+        return navigateMonth(month, 1);
+      case 'monthPrev':
+        return navigateMonth(month, -1);
       case 'next':
         return navigate(1);
       case 'prev':
@@ -207,7 +229,8 @@ VAU.define('gestures', function () {
       ctx = null;
       return;
     }
-    ctx = { edge, onGrid: !!(target && target.closest(GRID)) };
+    const month = target && target.closest(MONTH);
+    ctx = { edge, onGrid: !!(target && target.closest(GRID)), month: month && month.querySelector(MONTH_NEXT) ? month : null };
     track.start(p.clientX, p.clientY, e.timeStamp);
   }
 
@@ -230,12 +253,13 @@ VAU.define('gestures', function () {
       edge: ctx.edge,
       open: openState(),
       onGrid: ctx.onGrid,
+      onMonth: !!ctx.month,
     });
     if (!what) return;
     stats.swipes++;
     stats.last = what;
     try {
-      perform(what);
+      perform(what, ctx.month);
     } catch (err) {
       VAU.log('warn', 'gesture failed:', what, err && err.message);
     }
