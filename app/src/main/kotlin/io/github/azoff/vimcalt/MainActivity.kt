@@ -40,7 +40,8 @@ import io.github.azoff.vimcalt.bg.PageRegistry
 import io.github.azoff.vimcalt.notify.NotificationBridge
 import io.github.azoff.vimcalt.notify.NotifyEvent
 import io.github.azoff.vimcalt.notify.ScheduleMessage
-import io.github.azoff.vimcalt.settings.SettingsDialog
+import io.github.azoff.vimcalt.settings.BackgroundSetup
+import io.github.azoff.vimcalt.settings.SettingsActivity
 import io.github.azoff.vimcalt.settings.ShellPrefs
 import io.github.azoff.vimcalt.update.ActiveBundle
 import io.github.azoff.vimcalt.update.BundleStore
@@ -463,6 +464,7 @@ class MainActivity : Activity() {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileCallback = null
         }
+        if (requestCode == REQUEST_SETTINGS) onSettingsResult(data)
     }
 
     // --- Bridge ----------------------------------------------------------------------------
@@ -480,7 +482,7 @@ class MainActivity : Activity() {
                 pendingOpen?.let { bridge.send("notify.open", it) }
                 pendingOpen = null
                 // Signed in and on the calendar: the moment to offer background reminders, once.
-                if (webView?.url?.startsWith(HOME_URL) == true && !isFinishing) settingsDialog().offerBackground()
+                if (webView?.url?.startsWith(HOME_URL) == true && !isFinishing) BackgroundSetup(this, bg, ::onBackgroundRemindersChanged).offer()
             }
             // Diagnostics banner "Check" button.
             "update.check" -> updates.check(manual = true)
@@ -497,7 +499,7 @@ class MainActivity : Activity() {
                 // The open page just scanned: that counts as a refresh, so no wake is spent re-checking.
                 bg.lastRefresh = System.currentTimeMillis()
                 val times = ScheduleMessage.times(body)
-                scanReason?.let { bg.log("$it: app page scanned, ${times.size} reminder minute(s) ahead") }
+                scanReason?.let { bg.log("$it: app page scanned, ${times.size} reminder minute(s) ahead. ${body.optString("diag")}".trim()) }
                 scanReason = null
                 bg.updateTimes(times)
             }
@@ -595,22 +597,30 @@ class MainActivity : Activity() {
 
     // --- Settings --------------------------------------------------------------------------
 
-    private fun showSettings() = settingsDialog().show()
+    /** Background-reminder state when settings opened, to tell on return whether it changed. */
+    private var bgAtSettings: Pair<Boolean, Int>? = null
 
-    private fun settingsDialog() =
-        SettingsDialog(
-            activity = this,
-            auth = auth,
-            bundle = { activeBundle ?: bundleStore.active() },
-            clearSiteData = ::clearSiteData,
-            checkForUpdates = { updates.check(manual = true) },
-            resettableTo = {
-                if (activeBundle?.source == BundleStore.SOURCE_CACHED) bundleStore.embedded().version else null
-            },
-            resetBundle = ::resetBundleToEmbedded,
-            bg = bg,
-            onBackgroundChanged = ::onBackgroundRemindersChanged,
-        )
+    private fun showSettings() {
+        val b = activeBundle ?: bundleStore.active()
+        val intent = Intent(this, SettingsActivity::class.java)
+            .putExtra(SettingsActivity.EXTRA_BUNDLE_VERSION, b.version)
+            .putExtra(SettingsActivity.EXTRA_BUNDLE_SOURCE, b.source)
+            .putExtra(SettingsActivity.EXTRA_BUNDLE_PLACEHOLDER, b.isPlaceholder)
+        if (b.source == BundleStore.SOURCE_CACHED) intent.putExtra(SettingsActivity.EXTRA_RESETTABLE_TO, bundleStore.embedded().version)
+        bgAtSettings = bg.enabled to bg.refreshMinutes
+        @Suppress("DEPRECATION") // platform Activity: no AndroidX result API here
+        startActivityForResult(intent, REQUEST_SETTINGS)
+    }
+
+    private fun onSettingsResult(data: Intent?) {
+        if (bgAtSettings != (bg.enabled to bg.refreshMinutes)) onBackgroundRemindersChanged()
+        bgAtSettings = null
+        when (data?.getStringExtra(SettingsActivity.EXTRA_ACTION)) {
+            SettingsActivity.ACTION_CHECK_UPDATES -> updates.check(manual = true)
+            SettingsActivity.ACTION_CLEAR_SITE_DATA -> clearSiteData()
+            SettingsActivity.ACTION_RESET_BUNDLE -> resetBundleToEmbedded()
+        }
+    }
 
     /** The background-reminder switch or interval changed in settings. */
     private fun onBackgroundRemindersChanged() {
@@ -711,6 +721,7 @@ class MainActivity : Activity() {
 
         private const val REQUEST_FILE = 1
         private const val REQUEST_NOTIFICATIONS = 2
+        private const val REQUEST_SETTINGS = 3
         private const val BACK_TIMEOUT_MS = 400L
     }
 }

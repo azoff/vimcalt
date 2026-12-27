@@ -178,7 +178,7 @@ class BackgroundPageService : Service() {
             }
             "notify.close" -> notifications.close(body.optInt("nid", -1))
             "bg.schedule" -> {
-                bg.log("background page scanned: ${ScheduleMessage.times(body).size} reminder minute(s) ahead")
+                bg.log("background page scanned: ${ScheduleMessage.times(body).size} reminder minute(s) ahead. ${body.optString("diag")}".trim())
                 bg.updateTimes(ScheduleMessage.times(body))
                 extend(WakePlan.holdUntil(startedAt, bg.upcoming()))
             }

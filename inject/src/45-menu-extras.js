@@ -144,10 +144,12 @@ VAU.define('menu-extras', function () {
   const label = versionLabel(VAU.boot.shellVersion, VAU.version);
   section.append(item('vau-menu-settings', 'Settings', openSettings));
   if (VAU.boot.shellVersion) {
-    section.append(item('vau-menu-app-settings', 'Vimcalt settings & updates', openAppSettings));
+    section.append(item('vau-menu-app-settings', 'Vimcalt settings', openAppSettings));
     section.append(item('vau-menu-test-notification', TEST_LABEL, testNotification));
+  } else {
+    // In the app, versions live in Vimcalt settings → About; a plain browser has no such screen.
+    section.append(item('vau-menu-version', label, openRepo));
   }
-  section.append(item('vau-menu-version', label, openRepo));
   VAU.keepIn(section, HOST, (host, el) => host.appendChild(el));
 
   return { openSettings, openAppSettings, openRepo, testNotification, versionLabel, label, REPO_URL };

@@ -47,7 +47,7 @@ Settings: long-press the launcher icon and choose **Settings**.
   Join (opens Meet, Zoom…), Directions and Email guests (Vimcal's "running late" e-mail) buttons.
   "Send a test notification" in the side menu checks that they get through.
 - Optional background reminders: Vimcalt wakes Vimcal briefly before each reminder, so they
-  arrive while the app is closed (Vimcalt settings → Background reminders).
+  arrive while the app is closed (Vimcalt settings → Reminders).
 - Back closes the open panel or menu before leaving the app.
 - Swipe in from the middle of the left edge to open menus; the rest of the left edge is still
   Android's back gesture.
@@ -62,8 +62,8 @@ Taken in demo mode: every title, calendar, name and address is a placeholder.
 |:-:|:-:|
 | <img src="docs/media/day.png" width="260" alt="Day view on a phone: one full-width day column with the toolbar, view button and floating action buttons"> | <img src="docs/media/swipe.png" width="520" alt="Two day views side by side, Thursday and the following Friday: before and after a swipe to the next day"> |
 | **Day view.** One day fills the screen as a single column. | **Swipe between days.** Swipe left or right on the grid for the next or previous day. |
-| <img src="docs/media/calendars.png" width="260" alt="Calendar list drawer open on the right: mini month, Meet With and calendars grouped by account, over the dimmed day view"> | <img src="docs/media/menu.png" width="260" alt="Side menu open on the left, scrolled to the end: Settings, Vimcalt settings and updates, Send a test notification, and the Vimcalt version line"> |
-| **Calendar list.** Swipe in from the right edge, or tap the list button. Swipe the mini month to change months. | **Side menu.** Swipe in from the left edge; Settings, a test notification and the Vimcalt version sit at the end. |
+| <img src="docs/media/calendars.png" width="260" alt="Calendar list drawer open on the right: mini month, Meet With and calendars grouped by account, over the dimmed day view"> | <img src="docs/media/menu.png" width="260" alt="Side menu open on the left, scrolled to the end: Settings, Vimcalt settings and Send a test notification"> |
+| **Calendar list.** Swipe in from the right edge, or tap the list button. Swipe the mini month to change months. | **Side menu.** Swipe in from the left edge; Settings, Vimcalt settings and a test notification sit at the end. |
 | <img src="docs/media/event.png" width="260" alt="Event details filling the whole screen: title, date and time, with the remaining fields blurred by demo mode"> | <img src="docs/media/settings.png" width="260" alt="Vimcal settings filling the whole screen, with the section list stacked above the General settings"> |
 | **Event details.** Open full screen; Back closes them. | **Full-screen dialogs.** Vimcal's settings stack to fit a phone. |
 | <img src="docs/media/view-switcher.png" width="260" alt="View switcher sheet at the bottom of the screen: Day (ticked), 4 days, Week, Month"> | <img src="docs/media/overscroll.png" width="260" alt="Day grid pulled down past its top by a finger, leaving a gap under the header before it springs back"> |
@@ -80,7 +80,7 @@ Taken in demo mode: every title, calendar, name and address is a placeholder.
 - **Without background reminders, reminders only fire while the app is open** (or for a short,
   unpredictable time after you leave it): Android stops the page's timers once the app is in the
   background. Vimcalt offers background reminders once when you first open it (or turn them on in
-  Vimcalt settings → Background reminders), and asks you to allow it to run without battery
+  Vimcalt settings → Reminders), and asks you to allow it to run without battery
   restrictions. That setting is under App info → App battery usage, not under Permissions. It then wakes Vimcal 45 seconds before each reminder and every 5 to
   30 minutes (your choice) to pick up new events. Each wake shows a silent "Checking for
   reminders" notification for about a minute. An event added elsewhere less than one interval

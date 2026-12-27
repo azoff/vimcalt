@@ -129,15 +129,34 @@ VAU.define('reminders', function () {
     });
   }
 
+  /** Field names (never values) of an event's reminder data, for the shell's log. */
+  function shape(ev) {
+    const rem = ev.reminders || (ev.raw_json && ev.raw_json.reminders);
+    const ov = rem && Array.isArray(rem.overrides) ? rem.overrides : [];
+    const st = ev.eventStart instanceof Date ? 'date' : typeof ev.eventStart;
+    return 'rem=' + (rem ? Object.keys(rem).join('+') || 'empty' : 'none') + (rem ? ' useDefault=' + rem.useDefault : '') +
+      ' overrides=' + ov.length + '/' + ov.filter((r) => r && r.method === 'popup').length + 'popup start=' + st +
+      (ev.status ? ' status=' + ev.status : '') + (ev.is_reminder_on !== undefined ? ' reminderOn=' + ev.is_reminder_on : '');
+  }
+
+  let lastDiag = '';
+
   async function scan() {
     const now = Date.now();
     const cals = calendars();
     const next = new Map();
     const dbs = await accountDbs();
+    const diag = { dbs: dbs.length, events: 0, soon: 0, soonWith: 0, without: [] };
     for (const db of dbs) {
       await eachEvent(db, (ev) => {
+        diag.events++;
         const start = startOf(ev);
         if (start == null || start < now - 2 * 24 * 60 * MIN || start > now + HORIZON + 7 * 24 * 60 * MIN) return;
+        if (start > now && start <= now + 3 * 60 * MIN) {
+          diag.soon++;
+          if (reminderMinutes(ev, cals).length) diag.soonWith++;
+          else if (diag.without.length < 3) diag.without.push(shape(ev));
+        }
         for (const m of reminderMinutes(ev, cals)) {
           if (m + MIN <= now || m > now + HORIZON) continue;
           if (!next.has(m)) next.set(m, []);
@@ -147,6 +166,8 @@ VAU.define('reminders', function () {
       db.close();
     }
     byMinute = next;
+    lastDiag = diag.dbs + ' db, ' + diag.events + ' events; next 3 h: ' + diag.soon + ' starting, ' + diag.soonWith + ' with reminders' +
+      (diag.without.length ? '; without: ' + diag.without.join(' | ') : '');
     lastTimes = Array.from(next.keys()).sort((a, b) => a - b).slice(0, 200);
     return lastTimes;
   }
@@ -154,7 +175,7 @@ VAU.define('reminders', function () {
   async function sendSchedule() {
     try {
       const times = await scan();
-      if (bridge) bridge.post('bg.schedule', { times });
+      if (bridge) bridge.post('bg.schedule', { times, diag: lastDiag });
       return times;
     } catch (e) {
       VAU.log('warn', 'reminders: scan failed', e && e.message);

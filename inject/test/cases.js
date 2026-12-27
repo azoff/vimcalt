@@ -644,7 +644,7 @@
     },
   });
 
-  H.add('menu-extras: Settings and the version line in the side menu', {
+  H.add('menu-extras: Settings and Vimcalt settings in the side menu', {
     boot: { shellVersion: '1.2.3' },
     async run(T, VAU) {
       H.buildHome();
@@ -653,10 +653,9 @@
       await T.until(() => document.getElementById('vau-menu-extras'));
       const M = VAU.api['menu-extras'];
       T.eq(document.querySelector('.menu-bar-wrapper').lastElementChild.id, 'vau-menu-extras', 'last section of the menu');
-      T.eq(document.querySelector('#vau-menu-version').textContent, 'Vimcalt v1.2.3/' + VAU.version, 'shell/bundle version');
-      T.eq([M.versionLabel('', 4), M.versionLabel(undefined, 4), M.versionLabel('v2.0', 5)], ['Vimcalt v4', 'Vimcalt v4', 'Vimcalt v2.0/5'], 'label without a shell version');
-      document.querySelector('#vau-menu-version').click();
-      T.eq(H.postsOf('open.external').map((m) => m.url), ['https://github.com/azoff/vimcalt'], 'version line opens the project page externally');
+      T.ok(!document.querySelector('#vau-menu-version'), 'no version line in the app: it lives in Vimcalt settings → About');
+      T.eq(document.querySelector('#vau-menu-app-settings').textContent, 'Vimcalt settings', 'app settings entry');
+      T.eq([M.versionLabel('', 4), M.versionLabel(undefined, 4), M.versionLabel('v2.0', 5)], ['Vimcalt v4', 'Vimcalt v4', 'Vimcalt v2.0/5'], 'label without a shell version (userscript)');
       let keys = 0;
       document.addEventListener('keydown', (e) => {
         if (e.key === ',' && e.ctrlKey && e.which === 188) {

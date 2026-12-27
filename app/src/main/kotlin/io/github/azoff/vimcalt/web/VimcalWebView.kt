@@ -5,6 +5,7 @@ import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import io.github.azoff.vimcalt.settings.ShellPrefs
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -24,7 +25,7 @@ object VimcalWebView {
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature") // features checked by isSupported() first
     fun create(context: Context, bridge: Bridge): WebView {
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG || ShellPrefs(context).remoteDebugging)
         val webView = WebView(context)
         webView.settings.apply {
             javaScriptEnabled = true

@@ -5,4 +5,16 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowBackground">@color/window_background</item>
     </style>
+
+    <!-- The settings screen (SettingsActivity): stock AndroidX Preference look in the phone's colors. -->
+    <style name="Theme.Vimcalt.Settings" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/settings_accent</item>
+        <item name="colorAccent">@color/settings_accent</item>
+        <item name="colorControlActivated">@color/settings_accent</item>
+        <item name="android:windowBackground">@color/settings_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/settings_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/settings_light_bars</item>
+    </style>
 </resources>

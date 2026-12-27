@@ -296,9 +296,14 @@ back gesture. If either side changes a band, change both and this table.
 Native UI beyond the WebView: an overflow entry point (long-press on the system back gesture
 is not available; use a small "⋮" item injected into Vimcal's side menu by the bundle, which
 posts `open.settings`, **or** a launcher shortcut — pick whichever is simpler, default: app
-shortcut "Settings") opening one settings dialog: sign-in method (§6), local view settings
-on/off, check for updates, bundle version/source, reset bundle to embedded, clear site data
-(sign out everywhere locally), open diagnostics.
+shortcut "Settings") opening the settings screen. Since shell 1.5 that is `SettingsActivity`, a
+stock AndroidX Preference screen (AppCompat DayNight in the phone's Material You colours): a main
+page with sections (General: Reminders ›, Sign-in ›; App: Updates ›, Clear site data; About ›)
+and one nested screen each. Reminders: background switch, check interval, notification and
+battery permissions, reminder log. Sign-in: method (§6), link approval. Updates: check, reset
+bundle to embedded. About: app and bundle versions, source code, remote debugging (opt-in
+`WebView.setWebContentsDebuggingEnabled`, for chrome://inspect over adb). Actions that need the
+page (check for updates, clear site data, reset bundle) return to MainActivity as a result.
 
 ### 3.2 Mobile mode invariant
 
@@ -600,12 +605,12 @@ If the page is React but the component is not found, it warns (`single-day:compo
 Appended as the last section of `.menu-bar .menu-bar-wrapper` (Vimcal's own section/item
 classes): **Settings** opens Vimcal's settings modal with its desktop hotkey (`Ctrl+,`, then
 `Cmd+,`; Mousetrap on `document`), falling back to calling `openSettingsModal()` on the layout
-component found through the fiber of `#layout`; success = `#settings_modal-id` exists. Below it
-**`Vimcalt v<shell>/<bundle>`** (`__VAU_BOOT.shellVersion` / `VAU.version`; bundle only without a
-shell version) posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
+component found through the fiber of `#layout`; success = `#settings_modal-id` exists. Without
+a native shell (userscript) it is followed by **`Vimcalt v<bundle>`**, which posts `open.external {url: "https://github.com/azoff/vimcalt"}` (the shell opens
 it with `ACTION_VIEW`; desktop fallback `window.open`).
 
-With a native shell, **Vimcalt settings & updates** posts `open.settings`, and **Send a test
+With a native shell, **Vimcalt settings** posts `open.settings` (the native settings screen,
+§3.1, whose About page carries the versions), and **Send a test
 notification** sends `new Notification("Vimcalt test notification", {tag: "vau-test"})` through
 `window.Notification` (the shim on the phone, so the same path as Vimcal's reminders), asking
 for permission first when it is `default`. The row's label says what happened for 6 s: sent,

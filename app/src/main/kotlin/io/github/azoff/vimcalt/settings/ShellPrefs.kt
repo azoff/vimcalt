@@ -17,6 +17,11 @@ class ShellPrefs(context: Context) : PendingStore {
         get() = AuthMethod.fromKey(prefs.getString(KEY_AUTH_METHOD, null))
         set(value) = prefs.edit { putString(KEY_AUTH_METHOD, value.key) }
 
+    /** Lets a computer with adb access inspect the page (chrome://inspect). Off unless turned on in About. */
+    var remoteDebugging: Boolean
+        get() = prefs.getBoolean(KEY_REMOTE_DEBUGGING, false)
+        set(value) = prefs.edit { putBoolean(KEY_REMOTE_DEBUGGING, value) }
+
     override fun load(): PendingAuth? {
         val provider = prefs.getString(KEY_PENDING_PROVIDER, null)
             ?.let { name -> Provider.entries.firstOrNull { it.name == name } } ?: return null
@@ -44,6 +49,7 @@ class ShellPrefs(context: Context) : PendingStore {
 
     private companion object {
         const val KEY_AUTH_METHOD = "auth.method"
+        const val KEY_REMOTE_DEBUGGING = "remoteDebugging"
         const val KEY_PENDING_PROVIDER = "auth.pending.provider"
         const val KEY_PENDING_STATE = "auth.pending.state"
         const val KEY_PENDING_STARTED = "auth.pending.startedAt"
