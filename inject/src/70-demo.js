@@ -90,6 +90,8 @@ VAU.define('demo', function () {
   const RULES = [
     ['[id^="vau-"]', 'keep'],
     ['.rbc-event, .rbc-show-more, .agenda-next-event-summary, .expanded-event-header-has-title', 'title'],
+    // The "Starts in N mins" pop-up at the bottom names the next event.
+    ['.left-position-center-hover-upcoming-events', 'title'],
     ['.truncate-resource-title, .rbc-row-resource', 'person'],
     ['.side-menu-calendar-calendar-text, .react-calendar, .up-next-section, .monthly-modal-title', 'keep'],
     // Scheduling assistant: the people column (one name or address per row).

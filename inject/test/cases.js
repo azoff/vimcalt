@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'view-switcher', 'menu-extras', 'notifications', 'reminders', 'auth-relay', 'demo', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'time-zone', 'view-switcher', 'menu-extras', 'notifications', 'reminders', 'auth-relay', 'demo', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -696,6 +696,31 @@
       await T.until(() => keys > 0);
       T.eq(keys, 1, 'Settings sends Vimcal\'s Ctrl+, hotkey');
       T.eq(await M.openSettings(), 'open', 'and reports an open settings modal');
+    },
+  });
+
+  H.add('time-zone: the zone sits in the empty gutter corner and a tap sends Vimcal\'s Z shortcut', {
+    async run(T, VAU) {
+      H.buildHome();
+      const view = document.querySelector('.rbc-time-view') || document.querySelector('#layout');
+      const gutter = document.createElement('div');
+      gutter.className = 'rbc-label rbc-time-header-gutter';
+      gutter.innerHTML = '<div class="time-gutter-header"></div>';
+      view.prepend(gutter);
+      await T.until(() => document.getElementById('vau-time-zone'));
+      const Z = VAU.api['time-zone'];
+      T.eq(Z.abbreviation('America/Los_Angeles', new Date(Date.UTC(2031, 0, 15))), 'PST', 'abbreviation in winter');
+      T.eq(Z.abbreviation('America/Los_Angeles', new Date(Date.UTC(2031, 6, 15))), 'PDT', 'and in summer');
+      const btn = document.getElementById('vau-time-zone');
+      T.eq(btn.parentNode, gutter.firstChild, 'inside the gutter header');
+      T.ok(btn.textContent.length > 0, 'shows a zone');
+      const keys = [];
+      const onKey = (e) => keys.push(e.type + ':' + e.which);
+      document.addEventListener('keydown', onKey);
+      btn.click();
+      document.removeEventListener('keydown', onKey);
+      T.eq(keys, ['keydown:90'], 'Z shortcut sent');
+      gutter.remove();
     },
   });
 

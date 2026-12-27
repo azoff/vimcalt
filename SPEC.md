@@ -605,6 +605,16 @@ explicit `inputView` (which would force per-owner merging for 1) unless that tog
 `resetEvents()` rebuilds the events. Nothing is hidden in the DOM; nothing is written anywhere.
 If the page is React but the component is not found, it warns (`single-day:component-not-found`).
 
+### 5.4d2 `time-zone` — the zone above the hour labels [fragile]
+
+Vimcal renders the time-gutter header (`.rbc-time-header-gutter .time-gutter-header`, the corner
+above the hour labels) empty when `isMobileView`; on desktop it holds the current zone's
+abbreviation, which opens Time Travel. `41-time-zone` puts a button there with the abbreviation
+(`Intl` short name) of the gutter component's own `currentTimeZone` prop (found through the React
+fiber; the phone's zone as fallback), re-read every 30 s. A tap sends Vimcal's Time Travel
+shortcut `Z` (keydown/keypress/keyup on `document.body`, `which` forced for Mousetrap), which
+opens the same "Time Travel" zone picker as on desktop.
+
 ### 5.4e `menu-extras` — Settings and version in the side menu [fragile]
 
 Appended as the last section of `.menu-bar .menu-bar-wrapper` (Vimcal's own section/item

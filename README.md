@@ -42,6 +42,8 @@ Settings: long-press the launcher icon and choose **Settings**.
 - No more "Download Vimcal" page after signing in, and no "download our app" e-mail.
 - The calendar fills the screen and scrolls; the left calendar list no longer pushes it off-screen.
 - A Day / 4 days / Week / Month switcher (Vimcal hides its own on narrow screens).
+- The calendar's time zone above the hour labels, as on desktop; tap it for Time Travel.
+- Edge to edge: the header colour runs under the status bar and the page reaches the bottom of the screen.
 - View settings you change on the phone stay on the phone; your desktop Vimcal keeps its own.
 - Vimcal's reminders show up as Android notifications; tapping one opens the event, with
   Join (opens Meet, Zoom…), Directions and Email guests (Vimcal's "running late" e-mail) buttons.

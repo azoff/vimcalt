@@ -240,14 +240,13 @@ body:has(#layout.app-wrapper-mobile) .command-center-text-wrapper .command-cente
 /* L16: event form and availability panel (already full-screen panels): drop the fixed 332 / 360 px
    columns, keep the form's scroller above the sticky Save bar, and fit Cancel | Save in the width. */
 #layout.app-wrapper-mobile #event-form .event-form-box-container { width: auto !important; max-width: none; margin-right: 13px; }
-#layout.app-wrapper-mobile #event-form { height: 100dvh; }
+#layout.app-wrapper-mobile #event-form { height: 100%; }
 #layout.app-wrapper-mobile #event-form > .relative.h-full { flex: 1 1 auto; min-height: 0; height: auto; }
-#layout.app-wrapper-mobile #EVENT_FORM_SCROLL_CONTAINER { height: 100% !important; box-sizing: border-box; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-#layout.app-wrapper-mobile #event-form-save-button-sticky-container { box-sizing: border-box; width: 100%; gap: 10px; padding-bottom: env(safe-area-inset-bottom); }
+#layout.app-wrapper-mobile #EVENT_FORM_SCROLL_CONTAINER { height: 100% !important; box-sizing: border-box; padding-bottom: 84px; }
+#layout.app-wrapper-mobile #event-form-save-button-sticky-container { box-sizing: border-box; width: 100%; gap: 10px; }
 #layout.app-wrapper-mobile #event-form-save-button { flex: 1 1 auto !important; width: auto !important; min-width: 0; margin: 0 !important; }
 #layout.app-wrapper-mobile #event-form-close-button,
 #layout.app-wrapper-mobile #availability-panel .close-button-wrapper { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
-#layout.app-wrapper-mobile #event-form .event-from-ai-container { padding-top: env(safe-area-inset-top); }
 /* The form's rows. Vimcal's mobile mode centres the location and free/busy rows (space-around,
    reset only for .app-wrapper-desktop) and leaves the free/busy row's icon cell out of the
    two-column icon | control grid, so every later cell lands in the wrong column (controls squeezed
@@ -329,5 +328,11 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
   height: auto !important; min-height: calc(65px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
 }
 #layout.app-wrapper-mobile .menu-bar {
+  box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}
+/* The right-hand event panel (event form, availability, anything Vimcal opens there) is a
+   full-screen page on the phone: it keeps its content clear of both bars as a whole, its
+   background still running under them. */
+#layout.app-wrapper-mobile #event-panel-wrapper {
   box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
 }
