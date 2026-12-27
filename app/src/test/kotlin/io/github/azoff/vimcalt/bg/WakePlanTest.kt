@@ -32,8 +32,11 @@ class WakePlanTest {
         assertEquals(min(4) - LEAD_MS, WakePlan.nextWake(now, listOf(min(4), min(20)), lastRefresh = min(0)))
         assertEquals(min(10), WakePlan.nextWake(now, listOf(min(20)), lastRefresh = min(0)))
         assertEquals(min(10), WakePlan.nextWake(now, emptyList(), lastRefresh = min(0)))
-        // A reminder whose lead time has passed is the current run's job, not a new alarm.
-        assertEquals(min(10), WakePlan.nextWake(min(1) - 30_000, listOf(min(1)), lastRefresh = min(0)))
+        // A reminder whose lead time has passed (the app closed moments before it) wakes at once; a
+        // run already in progress just extends. One that is over (past its hold) is dropped.
+        assertEquals(min(1) - 29_000, WakePlan.nextWake(min(1) - 30_000, listOf(min(1)), lastRefresh = min(0)))
+        assertEquals(min(1) + 31_000, WakePlan.nextWake(min(1) + 30_000, listOf(min(1)), lastRefresh = min(0)))
+        assertEquals(min(10), WakePlan.nextWake(min(2) + 1_000, listOf(min(1)), lastRefresh = min(0)))
     }
 
     @Test fun holdCoversTheReminderMinuteAndChainsCloseOnes() {

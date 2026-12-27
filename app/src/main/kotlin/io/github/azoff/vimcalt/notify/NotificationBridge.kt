@@ -106,10 +106,10 @@ class NotificationBridge(private val context: Context) {
         event?.start?.let { builder.setWhen(it).setShowWhen(true) }
         if (event != null) {
             event.conf?.let { url ->
-                builder.addAction(0, context.getString(R.string.notify_join), view(url, androidId * 4 + 1))
+                builder.addAction(0, context.getString(R.string.notify_join), view(url, androidId, androidId * 4 + 1))
             }
             event.directionsUrl()?.let { url ->
-                builder.addAction(0, context.getString(R.string.notify_directions), view(url, androidId * 4 + 2))
+                builder.addAction(0, context.getString(R.string.notify_directions), view(url, androidId, androidId * 4 + 2))
             }
             if (event.guests) {
                 val email = PendingIntent.getActivity(context, androidId * 4 + 3, toApp(ACTION_NOTIFICATION_EMAIL), flags)
@@ -121,11 +121,13 @@ class NotificationBridge(private val context: Context) {
     }
 
     /** Opens [url] in the app that owns it (Meet, Zoom, Maps…) or the browser. */
-    private fun view(url: String, requestCode: Int): PendingIntent = PendingIntent.getActivity(
+    /** Opens [url] through NotificationLinkActivity, which clears notification [androidId] first. */
+    private fun view(url: String, androidId: Int, requestCode: Int): PendingIntent = PendingIntent.getActivity(
         context, requestCode,
-        Intent(Intent.ACTION_VIEW, url.toUri())
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(context, NotificationLinkActivity::class.java)
+            .putExtra(NotificationLinkActivity.EXTRA_URL, url)
+            .putExtra(EXTRA_ANDROID_ID, androidId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

@@ -74,6 +74,14 @@
             android:label="@string/settings_title"
             android:theme="@style/Theme.Vimcalt.Settings" />
 
+        <activity
+            android:name=".notify.NotificationLinkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".bg.BackgroundPageService"
             android:exported="false"

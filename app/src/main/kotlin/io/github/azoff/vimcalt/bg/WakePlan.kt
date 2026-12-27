@@ -49,7 +49,12 @@ object WakePlan {
     /** When the next alarm should fire. */
     fun nextWake(now: Long, reminders: List<Long>, lastRefresh: Long, interval: Long = REFRESH_MS): Long {
         val refresh = nextRefresh(now, lastRefresh, interval)
-        val reminder = reminders.asSequence().map { it - LEAD_MS }.filter { it > now }.minOrNull()
+        // A reminder still due whose lead time has passed (the app closed moments before it) wakes
+        // at once instead of being skipped.
+        val reminder = reminders.asSequence()
+            .filter { it + HOLD_MS > now }
+            .map { maxOf(it - LEAD_MS, now + 1_000L) }
+            .minOrNull()
         return if (reminder != null && reminder < refresh) reminder else refresh
     }
 

@@ -1041,7 +1041,8 @@ alarms only decide *when the page runs*, never what it shows.
   5 minutes while running, and on `bg.request`. Extra minutes cost a wake; it errs that way.
 - **Wakes** (`WakePlan`, `BackgroundReminders`). One chained exact alarm
   (`setExactAndAllowWhileIdle`): the earlier of the next refresh (interval after the last run,
-  at the start of a minute) and 45 s before the next reminder minute. Re-armed on boot, app
+  at the start of a minute) and 45 s before the next reminder minute (at once if that lead has already passed but the
+  minute is still due, e.g. the app closed seconds before it). Re-armed on boot, app
   update and exact-alarm permission change.
 - **A run** (`BackgroundPageService`). A short foreground service (type `shortService`, a silent
   min-importance "Checking for reminders" notification on a channel that never badges the
@@ -1071,7 +1072,9 @@ alarms only decide *when the page runs*, never what it shows.
   link in the location or description. `notify.show` carries
   `event: {key, cal, start, conf, loc, guests}` (`conf` https only; `loc` free text).
 - Native: id = hash of `key@start` (a second page replaces, never stacks); category `EVENT`,
-  `when` = event start; actions **Join** (`ACTION_VIEW` on `conf`, so Meet/Zoom open it),
+  `when` = event start; actions **Join** (`ACTION_VIEW` on `conf`, so Meet/Zoom open it; Join and
+  Directions go through the invisible `NotificationLinkActivity`, which cancels the notification
+  first, since Android auto-cancels only for a tap on the body),
   **Directions** (Google Maps directions link for `loc`) and **Email guests** (when there are
   other attendees). Event data lives only in the notification's intents.
 - Tap / Email guests → MainActivity → `notify.open {key, cal, action?}` once the page is
