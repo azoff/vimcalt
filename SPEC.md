@@ -980,7 +980,9 @@ alarms only decide *when the page runs*, never what it shows.
   module reads the same data (per-account IndexedDB `events`, localStorage
   `all-calendars-storage`) and posts `bg.schedule {times}`: the reminder minutes of the next 26 h,
   epoch ms only. While MainActivity's page sends it, the shell counts it as a refresh (so no
-  wake re-checks what the open page just read). It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
+  wake re-checks what the open page just read). The shell also sends `bg.request` whenever the
+  app comes to the front or leaves it (shell 1.4), so an event created just before closing the
+  app is queued, and opening the app is a manual way to re-queue. It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
   5 minutes while running, and on `bg.request`. Extra minutes cost a wake; it errs that way.
 - **Wakes** (`WakePlan`, `BackgroundReminders`). One chained exact alarm
   (`setExactAndAllowWhileIdle`): the earlier of the next refresh (interval after the last run,
@@ -994,6 +996,10 @@ alarms only decide *when the page runs*, never what it shows.
   loads Vimcal in a headless WebView with the same bundle (`background: true`), handles
   `notify.show`/`notify.close`/`bg.schedule`/`log`, lets nothing navigate off the app origin, and
   is dropped as soon as the activity starts (one page at a time: Vimcal's tab-id check).
+
+- **Log** (shell 1.4). Vimcalt settings → "Background reminder log": the next wake and the last
+  60 steps (alarm fired, page loaded / ready, scan counts, notification shown or blocked, page
+  closed, re-arms), times and counts only, kept on the phone.
 
 ### 7.3 Event-aware reminders
 

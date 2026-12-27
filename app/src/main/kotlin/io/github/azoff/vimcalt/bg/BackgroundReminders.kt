@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import androidx.core.content.edit
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Background reminders (SPEC §7.2): an opt-in that wakes the page so Vimcal's own reminder check
@@ -64,18 +67,43 @@ class BackgroundReminders(context: Context) {
         if (!enabled) return cancel()
         val at = WakePlan.nextWake(now, upcoming(now), lastRefresh, refreshMinutes * WakePlan.MINUTE_MS)
         val pi = alarmIntent()
-        try {
+        val exact = try {
             if (canScheduleExact()) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                true
             } else {
                 alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                false
             }
         } catch (_: SecurityException) {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            false
+        }
+        if (prefs.getLong(KEY_NEXT_WAKE, 0L) != at) {
+            prefs.edit { putLong(KEY_NEXT_WAKE, at) }
+            val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+            log("next wake ${fmt.format(Date(at))}${if (exact) "" else " (inexact)"}, ${upcoming(now).size} reminder(s) queued", now)
         }
     }
 
+    /** When the pending alarm fires (0 = none armed). */
+    val nextWakeAt: Long
+        get() = if (enabled) prefs.getLong(KEY_NEXT_WAKE, 0L) else 0L
+
+    /**
+     * A short local history of what background reminders did, newest last: times and counts only,
+     * never event text. Shown in settings so a missed reminder can be traced without adb.
+     */
+    fun log(line: String, now: Long = System.currentTimeMillis()) {
+        val stamped = SimpleDateFormat("MMM d HH:mm:ss", Locale.US).format(Date(now)) + "  " + line
+        val kept = (history() + stamped).takeLast(LOG_LINES)
+        prefs.edit { putString(KEY_LOG, kept.joinToString("\n")) }
+    }
+
+    fun history(): List<String> = prefs.getString(KEY_LOG, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+
     fun cancel() {
+        prefs.edit { remove(KEY_NEXT_WAKE) }
         alarms.cancel(alarmIntent())
     }
 
@@ -90,6 +118,9 @@ class BackgroundReminders(context: Context) {
         const val KEY_TIMES = "times"
         const val KEY_LAST_REFRESH = "lastRefresh"
         const val KEY_OFFERED = "offered"
+        const val KEY_NEXT_WAKE = "nextWake"
+        const val KEY_LOG = "log"
+        const val LOG_LINES = 60
         const val KEY_INTERVAL = "intervalMinutes"
     }
 }

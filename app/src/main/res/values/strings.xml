@@ -64,6 +64,10 @@
     <string name="settings_bg_offer">Vimcal only shows reminders while it is open. Vimcalt can wake it briefly in the background so event reminders still arrive after you close the app. You can change this any time in Vimcalt settings.</string>
     <string name="settings_bg_offer_yes">Turn on</string>
     <string name="settings_bg_offer_no">Not now</string>
+    <string name="settings_bg_log">Background reminder log</string>
+    <string name="settings_bg_log_next">Next wake %1$s · %2$d reminder minute(s) queued</string>
+    <string name="settings_bg_log_off">Background reminders are off: no wake is queued.</string>
+    <string name="settings_bg_log_empty">Nothing logged yet.</string>
     <string name="bg_channel">Background checks</string>
     <string name="bg_running">Checking for reminders</string>
     <string name="notify_join">Join</string>

@@ -49,6 +49,7 @@ class SettingsDialog(
             add(activity.getString(R.string.settings_sign_in_method, methodLabel) to ::chooseMethod)
             add(activity.getString(R.string.settings_link_capture, linkState) to { auth.openLinkCaptureSettings() })
             add(backgroundLabel() to ::chooseBackground)
+            if (bg.enabled || bg.history().isNotEmpty()) add(activity.getString(R.string.settings_bg_log) to ::showLog)
             add(bundleLabel to {})
             add(activity.getString(R.string.settings_check_updates) to checkForUpdates)
             if (resetTo != null) add(activity.getString(R.string.settings_reset_bundle, resetTo) to ::confirmReset)
@@ -66,6 +67,22 @@ class SettingsDialog(
         R.string.settings_bg,
         if (bg.enabled) activity.getString(R.string.settings_bg_every, bg.refreshMinutes) else activity.getString(R.string.settings_bg_off),
     )
+
+    /** What background reminders did lately (times and counts only), newest first. */
+    private fun showLog() {
+        val next = bg.nextWakeAt
+        val head = if (next > 0) {
+            activity.getString(R.string.settings_bg_log_next, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(next)), bg.upcoming().size)
+        } else {
+            activity.getString(R.string.settings_bg_log_off)
+        }
+        val lines = bg.history().reversed()
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.settings_bg_log)
+            .setMessage(head + "\n\n" + lines.ifEmpty { listOf(activity.getString(R.string.settings_bg_log_empty)) }.joinToString("\n"))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
 
     private fun chooseBackground() {
         val labels = listOf(activity.getString(R.string.settings_bg_off_long)) +

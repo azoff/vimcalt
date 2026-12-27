@@ -81,6 +81,8 @@ class MainActivity : Activity() {
 
     /** The bundle of the live page has sent `ready`. */
     private var pageReady = false
+    /** Why the page was last asked to re-scan reminders (logged with its answer), or null. */
+    private var scanReason: String? = null
 
     /** `notify.open` waiting for the page to be ready (a tap that cold-started the app). */
     private var pendingOpen: JSONObject? = null
@@ -161,6 +163,17 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (webView != null) updates.onResume()
+        requestReminderScan("app opened")
+    }
+
+    /**
+     * Background reminders (SPEC §7.2): the page re-reads its reminders whenever the app comes to
+     * the front or leaves it, so an event created just before closing the app is already queued.
+     */
+    private fun requestReminderScan(why: String) {
+        if (!bg.enabled || !pageReady) return
+        scanReason = why
+        bridge.send("bg.request")
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -173,6 +186,7 @@ class MainActivity : Activity() {
         super.onPause()
         // Deliberately no webView.onPause()/pauseTimers(): reminders run on page timers (SPEC §7.1).
         CookieManager.getInstance().flush()
+        requestReminderScan("app closed")
     }
 
     override fun onDestroy() {
@@ -482,7 +496,10 @@ class MainActivity : Activity() {
             "bg.schedule" -> {
                 // The open page just scanned: that counts as a refresh, so no wake is spent re-checking.
                 bg.lastRefresh = System.currentTimeMillis()
-                bg.updateTimes(ScheduleMessage.times(body))
+                val times = ScheduleMessage.times(body)
+                scanReason?.let { bg.log("$it: app page scanned, ${times.size} reminder minute(s) ahead") }
+                scanReason = null
+                bg.updateTimes(times)
             }
             "notify.close" -> notifications.close(body.optInt("nid", -1))
             "notify.requestPermission" -> {

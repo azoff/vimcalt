@@ -74,6 +74,7 @@ class BackgroundPageService : Service() {
                 .apply { acquire(WakePlan.MAX_RUN_MS + 10_000L) }
             PageRegistry.setActivityListener { dropHeadless("activity started") }
             if (!PageRegistry.activityPage) startHeadless()
+            else bg.log("wake: app page already open, kept running")
         }
         extend(WakePlan.holdUntil(now, bg.upcoming(now)))
         return START_NOT_STICKY
@@ -113,7 +114,7 @@ class BackgroundPageService : Service() {
 
     @SuppressLint("RequiresFeature") // checked through VimcalWebView.isSupported()
     private fun startHeadless() {
-        if (!VimcalWebView.isSupported()) return
+        if (!VimcalWebView.isSupported()) return bg.log("wake: WebView lacks document-start scripts, nothing to run")
         val bridge = Bridge(::onBridgeMessage)
         val wv = VimcalWebView.create(this, bridge)
         val bundle = BundleStore(this).active()
@@ -150,22 +151,34 @@ class BackgroundPageService : Service() {
         }
         webView = wv
         wv.loadUrl(MainActivity.HOME_URL)
+        bg.log("wake: loading background page (bundle v${bundle.version})")
         VauLog.d("bg: headless page loading (bundle v${bundle.version})")
     }
 
     private fun onBridgeMessage(msg: BridgeMessage) {
         val body = msg.body
         when (msg.type) {
-            "notify.show" -> notifications.show(
-                nid = body.optInt("nid", -1),
-                title = body.optString("title"),
-                body = body.optString("body"),
-                tag = body.optString("tag").ifEmpty { null },
-                pageGeneration = -1, // this page is gone by the time of a tap: the event opens by key
-                event = NotifyEvent.parse(body.optJSONObject("event")),
+            "ready" -> bg.log(
+                "background page ready after ${(System.currentTimeMillis() - startedAt) / 1000}s, " +
+                    "modules ${body.optJSONObject("modules")?.let { m -> m.keys().asSequence().count { m.optString(it) == "ok" } } ?: 0} ok"
             )
+            "notify.show" -> {
+                bg.log(
+                    if (notifications.permissionState() == "granted") "reminder notification shown"
+                    else "reminder not shown: notifications are off for Vimcalt"
+                )
+                notifications.show(
+                    nid = body.optInt("nid", -1),
+                    title = body.optString("title"),
+                    body = body.optString("body"),
+                    tag = body.optString("tag").ifEmpty { null },
+                    pageGeneration = -1, // this page is gone by the time of a tap: the event opens by key
+                    event = NotifyEvent.parse(body.optJSONObject("event")),
+                )
+            }
             "notify.close" -> notifications.close(body.optInt("nid", -1))
             "bg.schedule" -> {
+                bg.log("background page scanned: ${ScheduleMessage.times(body).size} reminder minute(s) ahead")
                 bg.updateTimes(ScheduleMessage.times(body))
                 extend(WakePlan.holdUntil(startedAt, bg.upcoming()))
             }
@@ -178,6 +191,7 @@ class BackgroundPageService : Service() {
         val wv = webView ?: return
         webView = null
         VauLog.d("bg: headless page dropped ($why)")
+        bg.log("background page closed ($why)")
         wv.stopLoading()
         wv.destroy()
     }
