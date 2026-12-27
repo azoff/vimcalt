@@ -699,6 +699,19 @@
     },
   });
 
+  H.add('menu-extras: shell 1.7+ has the test notification in its own settings, not the side menu', {
+    boot: { shellVersion: '1.7' },
+    async run(T, VAU) {
+      H.buildHome();
+      const menu = document.querySelector('#side-menu-bar-container');
+      menu.innerHTML = '<div class="menu-bar"><div class="menu-bar-wrapper"><div class="side-menu-tool-bar-section-wrapper"></div></div></div>';
+      await T.until(() => document.getElementById('vau-menu-app-settings'));
+      T.ok(!document.getElementById('vau-menu-test-notification'), 'no test notification row');
+      const M = VAU.api['menu-extras'];
+      T.eq([M.shellAtLeast('1.6', 1, 7), M.shellAtLeast('1.7', 1, 7), M.shellAtLeast('1.10', 1, 7), M.shellAtLeast('v2.0', 1, 7), M.shellAtLeast('dev', 1, 7), M.shellAtLeast('', 1, 7)], [false, true, true, true, true, false], 'version compare');
+    },
+  });
+
   H.add('menu-extras: test notification goes through the shim, asks first, says what happened', {
     boot: { shellVersion: '1.2.3' },
     noNotification: true,

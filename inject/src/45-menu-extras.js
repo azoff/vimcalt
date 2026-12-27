@@ -119,6 +119,13 @@ VAU.define('menu-extras', function () {
       .catch(() => say('The notification could not be shown'));
   }
 
+  /** Whether a shell version like "1.7" or "v2.0" is at least major.minor ("dev" counts as newest). */
+  function shellAtLeast(version, major, minor) {
+    const m = /^v?(\d+)\.(\d+)/.exec(String(version || ''));
+    if (!m) return version === 'dev';
+    return Number(m[1]) > major || (Number(m[1]) === major && Number(m[2]) >= minor);
+  }
+
   function item(id, text, onTap) {
     const row = document.createElement('div');
     row.id = id;
@@ -145,12 +152,13 @@ VAU.define('menu-extras', function () {
   section.append(item('vau-menu-settings', 'Settings', openSettings));
   if (VAU.boot.shellVersion) {
     section.append(item('vau-menu-app-settings', 'Vimcalt settings', openAppSettings));
-    section.append(item('vau-menu-test-notification', TEST_LABEL, testNotification));
+    // Shell 1.7+ has "Send a test notification" in Vimcalt settings → Reminders instead.
+    if (!shellAtLeast(VAU.boot.shellVersion, 1, 7)) section.append(item('vau-menu-test-notification', TEST_LABEL, testNotification));
   } else {
     // In the app, versions live in Vimcalt settings → About; a plain browser has no such screen.
     section.append(item('vau-menu-version', label, openRepo));
   }
   VAU.keepIn(section, HOST, (host, el) => host.appendChild(el));
 
-  return { openSettings, openAppSettings, openRepo, testNotification, versionLabel, label, REPO_URL };
+  return { openSettings, openAppSettings, openRepo, testNotification, versionLabel, shellAtLeast, label, REPO_URL };
 });

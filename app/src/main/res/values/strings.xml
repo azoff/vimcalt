@@ -94,6 +94,13 @@
     <string name="settings_disclaimer">Vimcalt is an unofficial Android app for Vimcal, not affiliated with Vimcal. MIT licence.</string>
     <string name="settings_remote_debugging">Remote debugging</string>
     <string name="settings_remote_debugging_summary">Lets a computer connected with adb inspect the calendar page (chrome://inspect). Leave off unless you are troubleshooting.</string>
+    <string name="settings_test_notification">Send a test notification</string>
+    <string name="settings_test_notification_summary">Check that reminders reach you</string>
+    <string name="settings_test_notification_sent">Sent: check your notifications</string>
+    <string name="settings_test_notification_off">Notifications are off for Vimcalt: allow them to get reminders</string>
+    <string name="settings_test_notification_title">Vimcalt test notification</string>
+    <string name="settings_test_notification_body">Reminders reach you like this while Vimcalt is open. Turn on background reminders for when it is closed.</string>
+    <string name="settings_test_notification_body_bg">Reminders reach you like this, even while Vimcalt is closed.</string>
     <string name="settings_bg_log_empty">Nothing logged yet.</string>
     <string name="bg_channel">Background checks</string>
     <string name="bg_running">Checking for reminders</string>

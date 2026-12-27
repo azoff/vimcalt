@@ -3,6 +3,7 @@ package io.github.azoff.vimcalt.settings
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -10,7 +11,10 @@ import android.view.WindowInsets
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.Manifest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import io.github.azoff.vimcalt.notify.NotificationBridge
 import androidx.appcompat.widget.Toolbar
 import androidx.core.net.toUri
 import androidx.preference.ListPreference
@@ -161,6 +165,9 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName))
             })
             perms.addPreference(action(K_BATTERY, R.string.settings_battery) { setup.requestBatteryExemption() })
+            perms.addPreference(action(K_TEST, R.string.settings_test_notification) { testNotification() }.apply {
+                setSummary(R.string.settings_test_notification_summary)
+            })
             val diag = category(preferenceScreen, R.string.settings_cat_troubleshooting)
             diag.addPreference(action(K_LOG, R.string.settings_bg_log) { setup.showLog() })
         }
@@ -264,6 +271,45 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private fun refreshSoon() = view?.post { refresh() }
+
+        private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) sendTest() else testSays(R.string.settings_test_notification_off)
+            refresh()
+        }
+
+        /** A sample reminder through the same notification path as Vimcal's own (SPEC §7.1). */
+        private fun testNotification() {
+            when (NotificationBridge(requireContext()).permissionState()) {
+                "granted" -> sendTest()
+                "default" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    NotificationBridge(requireContext()).markPermissionAsked()
+                    askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    sendTest() // Android 12: no runtime prompt for notifications
+                }
+                else -> {
+                    testSays(R.string.settings_test_notification_off)
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName))
+                }
+            }
+        }
+
+        private fun sendTest() {
+            NotificationBridge(requireContext()).show(
+                nid = TEST_NID,
+                title = getString(R.string.settings_test_notification_title),
+                body = getString(if (bg.enabled) R.string.settings_test_notification_body_bg else R.string.settings_test_notification_body),
+                tag = "vau-test",
+                pageGeneration = -1,
+            )
+            testSays(R.string.settings_test_notification_sent)
+        }
+
+        private fun testSays(text: Int) {
+            val p = findPreference<Preference>(K_TEST) ?: return
+            p.setSummary(text)
+            view?.postDelayed({ if (isAdded) p.setSummary(R.string.settings_test_notification_summary) }, 6000)
+        }
 
         private fun bundleVersion() = extras.getIntExtra(EXTRA_BUNDLE_VERSION, 0)
 
@@ -378,6 +424,8 @@ class SettingsActivity : AppCompatActivity() {
         private const val K_BATTERY = "battery"
         private const val K_NOTIFICATIONS = "notifications"
         private const val K_LOG = "bg_log"
+        private const val K_TEST = "test_notification"
+        private const val TEST_NID = 0x7e57
         private const val K_METHOD = "sign_in_method"
         private const val K_LINK = "link_capture"
         private const val K_SIGN_IN_NOTE = "sign_in_note"

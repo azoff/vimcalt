@@ -60,6 +60,9 @@ class NotificationBridge(private val context: Context) {
     }
 
     /** Asks for POST_NOTIFICATIONS when needed; returns false if no prompt was shown. */
+    /** Android shows its permission prompt once; after that the state reads "denied" until allowed in settings. */
+    fun markPermissionAsked() = prefs.edit { putBoolean(KEY_ASKED, true) }
+
     fun requestPermission(activity: Activity, requestCode: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || permissionState() != "default") return false
         prefs.edit { putBoolean(KEY_ASKED, true) }

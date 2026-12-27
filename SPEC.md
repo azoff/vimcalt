@@ -615,8 +615,8 @@ a native shell (userscript) it is followed by **`Vimcalt v<bundle>`**, which pos
 it with `ACTION_VIEW`; desktop fallback `window.open`).
 
 With a native shell, **Vimcalt settings** posts `open.settings` (the native settings screen,
-§3.1, whose About page carries the versions), and **Send a test
-notification** sends `new Notification("Vimcalt test notification", {tag: "vau-test"})` through
+§3.1, whose About page carries the versions). Shells before 1.7 also get **Send a test
+notification** here (1.7+ has it in Vimcalt settings → Reminders, posted natively), which sends `new Notification("Vimcalt test notification", {tag: "vau-test"})` through
 `window.Notification` (the shim on the phone, so the same path as Vimcal's reminders), asking
 for permission first when it is `default`. The row's label says what happened for 6 s: sent,
 notifications off (allow them in Android settings), or not shown.
