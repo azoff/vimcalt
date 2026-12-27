@@ -492,7 +492,8 @@ drawer under `html.vau-cal-open` (§5.4a), **L12** `touch-action: pan-y` on the 
 **L13–L16** dialogs as cards or full-screen pages, and the event form (§5.4f), **L17** overscroll spring (§5.4c),
 **L18** edge to edge (shell 1.6+: the toolbar and side menu pad for the system bars, the toolbar
 shrunk to hug its 44 px buttons and tucked 4 px into the status bar's lower edge; the right-hand
-event panel pads for both bars as a whole; every
+event panel pads for both bars as a whole; the floating + / compose buttons, the "Starts in…"
+pop-up and the undo/notice toasts are lifted by the bottom inset; every
 `env(safe-area-inset-*)` in the bundle is rewritten by `VAU.addStyle` to
 `var(--vau-inset-*, env(…))`, which the shell fills from the boot config's `insets` and the
 `insets` bridge message, in CSS px, because WebView leaves the env() values at 0; the page
@@ -716,6 +717,11 @@ its own line and the buttons in a corner above an empty screen.
 - **L19 time lists** (react-datepicker, `.react-datepicker--time-only`: 85 px wide, 30 px rows,
   under the field): 124 px wide, 44 px rows, height `min(264px, 40dvh)` (176 px inside a card,
   so the list stays within it).
+- **Next and pickers** (`30-layout`). The keyboard's Next moves the focus with no key event, and
+  Vimcal closes its pickers only on Tab or a tap outside, so one stayed open per field. A
+  capture-phase `focusin` on document, when the focus enters an element outside the open pickers,
+  closes every visible date picker (its `.monthly-modal-close`) and time list (`mousedown` on
+  `<body>`) before React's handler opens the new field's own.
 - **Back and pickers** (`layout.closePicker()`, called first by `layout.back()`). Escape with a
   picker open also reaches the dialog under it: the "Add notifications" card closes with its
   menu, the full-page form asks whether to discard. So Back closes a visible date picker by

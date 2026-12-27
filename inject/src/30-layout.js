@@ -161,6 +161,27 @@ VAU.define('layout', function () {
     return false;
   }
 
+  /**
+   * The keyboard's Next moves the focus to the next field with no key event, and Vimcal closes
+   * its date and time pickers on Tab or a tap outside, so they piled up (one per field). When the
+   * focus enters a field outside the open pickers, close them first; this runs in the capture
+   * phase on document, before React's own focus handler opens the new field's picker.
+   */
+  function closePickersOnFocusMove(e) {
+    const to = e.target;
+    if (!(to instanceof Element) || to.closest(DATE_PICKER + ', ' + TIME_PICKER)) return;
+    const vis = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length);
+    const dates = vis(DATE_PICKER);
+    const times = vis(TIME_PICKER);
+    if (!dates.length && !times.length) return;
+    for (const d of dates) {
+      const x = d.querySelector('.monthly-modal-close');
+      if (x) x.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+    }
+    if (times.length) document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+  }
+  document.addEventListener('focusin', closePickersOnFocusMove, true);
+
   /** Close the top-most panel/modal/menu. Returns true if something was open. */
   function back() {
     const vs = VAU.api['view-switcher'];

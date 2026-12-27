@@ -339,3 +339,9 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
 #layout.app-wrapper-mobile #event-panel-wrapper {
   box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
 }
+/* Floating bits at the bottom (+ / compose buttons, the "Starts in…" pop-up, undo and notice
+   toasts) sit above the navigation bar; the calendar itself still runs under it. */
+#layout.app-wrapper-mobile .quick-actions-toolbar,
+#layout.app-wrapper-mobile #HOVER_UPCOMING_EVENT_ID { bottom: calc(40px + env(safe-area-inset-bottom)) !important; }
+#layout.app-wrapper-mobile [class*="_disappearing-notification-message_"],
+#layout.app-wrapper-mobile [class*="_undo-toast_"] { bottom: calc(24px + env(safe-area-inset-bottom)) !important; }

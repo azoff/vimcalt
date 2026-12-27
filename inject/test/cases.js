@@ -725,6 +725,28 @@
     },
   });
 
+  H.add('layout: moving the focus to another field (keyboard Next) closes the open date and time pickers', {
+    async run(T) {
+      H.buildHome();
+      const box = document.createElement('div');
+      box.innerHTML = '<input id="t-a"><input id="t-b"><div class="event-form-select-date-modal"><input id="t-in"><button class="monthly-modal-close">x</button></div><div class="react-datepicker-popper">list</div>';
+      document.body.appendChild(box);
+      let closed = 0;
+      let outside = 0;
+      box.querySelector('.monthly-modal-close').addEventListener('click', () => closed++);
+      const onDown = (e) => { if (e.target === document.body) outside++; };
+      document.addEventListener('mousedown', onDown);
+      // The selftest tab has no window focus, so .focus() fires nothing: send what focus would.
+      const focusIn = (id) => document.getElementById(id).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      focusIn('t-in');
+      T.eq([closed, outside], [0, 0], 'focus inside a picker leaves it open');
+      focusIn('t-b');
+      document.removeEventListener('mousedown', onDown);
+      T.eq([closed, outside], [1, 1], 'date picker closed by its X, time list by an outside mousedown');
+      box.remove();
+    },
+  });
+
   H.add('time-zone: the zone sits in the empty gutter corner and a tap sends Vimcal\'s Z shortcut', {
     async run(T, VAU) {
       H.buildHome();
