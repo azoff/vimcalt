@@ -975,8 +975,12 @@ alarms only decide *when the page runs*, never what it shows.
   App battery usage → Unrestricted.
 - **Reminder times** (`55-reminders`). Vimcal's check (`checkForNotification`, run each minute
   by its wake-up worker) fires a reminder only in its exact minute: event start (local midnight
-  for all-day events) minus a popup reminder's minutes, from the event's `reminders.overrides`
-  or, with `useDefault`, its calendar's `defaultReminders` (Outlook calendars: 15 minutes). The
+  for all-day events) minus a popup reminder's minutes, by Vimcal's own rule
+  (`createNotificationsList`): the calendar's popup `defaultReminders` when the event has
+  `useDefault` and the calendar has some (Outlook calendars: 15 minutes), otherwise the event's
+  popup `reminders.overrides`, whatever `useDefault` says. A copy Vimcal has just written for an
+  event created or edited on the device can carry overrides without `useDefault: false`, or its
+  start as a string (handled since bundle 14). The
   module reads the same data (per-account IndexedDB `events`, localStorage
   `all-calendars-storage`) and posts `bg.schedule {times}`: the reminder minutes of the next 26 h,
   epoch ms only. While MainActivity's page sends it, the shell counts it as a refresh (so no

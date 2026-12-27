@@ -255,6 +255,11 @@
       T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, user_calendar_id: 'empty' }), cals), [], 'calendar without defaults');
       T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, user_calendar_id: 'outlook' }), cals), [start.getTime() - 15 * MIN], 'Outlook calendar: 15 minutes');
       T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, status: 'cancelled' }), cals), [], 'cancelled');
+      const own = [{ method: 'popup', minutes: 20 }, { method: 'popup', minutes: 10 }];
+      T.eq(R.reminderMinutes(ev({ reminders: { overrides: own } }), cals), [start.getTime() - 20 * MIN, start.getTime() - 10 * MIN], 'overrides without useDefault (a copy Vimcal just wrote)');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true, overrides: own }, user_calendar_id: 'empty' }), cals), [start.getTime() - 20 * MIN, start.getTime() - 10 * MIN], 'useDefault on a calendar without defaults falls back to overrides, as Vimcal does');
+      T.eq(R.reminderMinutes(ev({ eventStart: start.toISOString(), reminders: { overrides: own } }), cals)[0], start.getTime() - 20 * MIN, 'start given as an ISO string');
+      T.eq(R.reminderMinutes(ev({ eventStart: undefined, raw_json: { start: { dateTime: start.toISOString() }, reminders: { overrides: own } } }), cals)[1], start.getTime() - 10 * MIN, 'start and reminders only in raw_json');
       const allDay = ev({ allDay: true, event_start: { date: '2031-05-06' }, reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 600 }] } });
       T.eq(R.reminderMinutes(allDay, cals), [new Date(2031, 4, 6).getTime() - 600 * MIN], 'all-day: from local midnight');
     },

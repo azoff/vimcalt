@@ -49,26 +49,41 @@ VAU.define('reminders', function () {
       const p = day.split('-').map(Number);
       if (p.length === 3) return new Date(p[0], p[1] - 1, p[2]).getTime();
     }
-    const s = ev.eventStart instanceof Date ? ev.eventStart.getTime() : Date.parse(ev.start_time_utc || ev.defaultStartTime || '');
-    return isNaN(s) ? null : s;
+    // Synced events carry a Date; a copy Vimcal just wrote itself may carry a string or only the raw times.
+    const raw = ev.raw_json && ev.raw_json.start;
+    const candidates = [ev.eventStart, ev.event_start && ev.event_start.date_time, ev.event_start && ev.event_start.dateTime, ev.start_time_utc, ev.defaultStartTime, raw && raw.dateTime];
+    for (const c of candidates) {
+      const t = c instanceof Date ? c.getTime() : typeof c === 'number' ? c : typeof c === 'string' && c.indexOf('T') > 0 ? Date.parse(c) : NaN;
+      if (!isNaN(t)) return t;
+    }
+    return null;
   }
 
-  /** Every minute a popup reminder of [ev] falls in. */
+  /**
+   * Every minute a popup reminder of [ev] falls in, by Vimcal's own rule (createNotificationsList):
+   * the calendar's popup defaults when the event uses defaults and the calendar has some, otherwise
+   * the event's popup overrides, whatever `useDefault` says (an event Vimcal has just created or
+   * edited on this device can carry its overrides without `useDefault: false`).
+   */
   function reminderMinutes(ev, cals) {
     if (!ev || ev.status === 'cancelled' || ev.is_reminder_on === false) return [];
     const start = startOf(ev);
     if (start == null) return [];
     const rem = ev.reminders || (ev.raw_json && ev.raw_json.reminders);
+    const overrides = (rem && Array.isArray(rem.overrides) ? rem.overrides : [])
+      .filter((r) => r && r.method === 'popup')
+      .map((r) => Number(r.minutes));
     let mins = [];
-    if (rem && rem.useDefault === false) {
-      mins = (rem.overrides || []).filter((r) => r && r.method === 'popup').map((r) => r.minutes);
-    } else if (rem && rem.useDefault) {
+    if (rem && rem.useDefault) {
       const d = defaultMinutes(cals[ev.user_calendar_id]);
-      mins = d == null ? [OUTLOOK_DEFAULT_MIN] : d;
+      if (d == null) mins = [OUTLOOK_DEFAULT_MIN].concat(overrides);
+      else mins = d.length ? d : overrides;
+    } else if (rem) {
+      mins = overrides;
     } else if (ev.is_reminder_on) {
       mins = [OUTLOOK_DEFAULT_MIN];
     }
-    return mins.filter((m) => typeof m === 'number' && m >= 0).map((m) => minuteStart(start - m * MIN));
+    return Array.from(new Set(mins.filter((m) => isFinite(m) && m >= 0).map((m) => minuteStart(start - m * MIN))));
   }
 
   function openDb(name) {
