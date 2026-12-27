@@ -35,7 +35,11 @@ import androidx.webkit.WebViewCompat
 import io.github.azoff.vimcalt.auth.AuthController
 import io.github.azoff.vimcalt.auth.AuthMethod
 import io.github.azoff.vimcalt.auth.AuthOutcome
+import io.github.azoff.vimcalt.bg.BackgroundReminders
+import io.github.azoff.vimcalt.bg.PageRegistry
 import io.github.azoff.vimcalt.notify.NotificationBridge
+import io.github.azoff.vimcalt.notify.NotifyEvent
+import io.github.azoff.vimcalt.notify.ScheduleMessage
 import io.github.azoff.vimcalt.settings.SettingsDialog
 import io.github.azoff.vimcalt.settings.ShellPrefs
 import io.github.azoff.vimcalt.update.ActiveBundle
@@ -58,6 +62,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: ShellPrefs
     private lateinit var auth: AuthController
     private lateinit var notifications: NotificationBridge
+    private lateinit var bg: BackgroundReminders
     private lateinit var bundleStore: BundleStore
     private lateinit var updateChecker: UpdateChecker
     private lateinit var updates: UpdateFlow
@@ -73,6 +78,12 @@ class MainActivity : Activity() {
 
     /** Incremented on every main-frame page start: identifies the live page instance. */
     private var pageGeneration = 0
+
+    /** The bundle of the live page has sent `ready`. */
+    private var pageReady = false
+
+    /** `notify.open` waiting for the page to be ready (a tap that cold-started the app). */
+    private var pendingOpen: JSONObject? = null
 
     /** Debug-only experiment switch (E0/E5): sign-in pages load inside the WebView. */
     private var allowAuthInWebView = false
@@ -95,6 +106,7 @@ class MainActivity : Activity() {
         prefs = ShellPrefs(this)
         auth = AuthController(this, prefs)
         notifications = NotificationBridge(this)
+        bg = BackgroundReminders(this)
         bundleStore = BundleStore(this)
         updateChecker = UpdateChecker(this, bundleStore)
         updates = UpdateFlow(
@@ -118,6 +130,7 @@ class MainActivity : Activity() {
         wv.webViewClient = ShellWebViewClient()
         wv.webChromeClient = ShellChromeClient()
         webView = wv
+        PageRegistry.activityAttached()
 
         val root = FrameLayout(this)
         root.addView(wv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -136,6 +149,9 @@ class MainActivity : Activity() {
 
         installScript(authRelay = false)
         if (!handleIntent(intent, coldStart = true)) wv.loadUrl(HOME_URL)
+
+        // Background reminders (SPEC §7.2): make sure the alarm survives app updates.
+        if (bg.enabled) bg.schedule()
 
         // Updates (SPEC §8.3): rate-limited, off the main thread, silent when offline.
         updateChecker.deleteDownloadedApks()
@@ -161,6 +177,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         cancelHealthTimer()
+        if (webView != null) PageRegistry.activityDetached()
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -179,7 +196,17 @@ class MainActivity : Activity() {
                 showSettings()
                 return coldStart
             }
-            NotificationBridge.ACTION_NOTIFICATION_TAP -> {
+            NotificationBridge.ACTION_NOTIFICATION_TAP, NotificationBridge.ACTION_NOTIFICATION_EMAIL -> {
+                val email = intent.action == NotificationBridge.ACTION_NOTIFICATION_EMAIL
+                val androidId = intent.getIntExtra(NotificationBridge.EXTRA_ANDROID_ID, 0)
+                if (androidId != 0) notifications.markRead(androidId, cancel = email)
+                val key = intent.getStringExtra(NotificationBridge.EXTRA_EVENT_KEY)
+                // Consume the intent so a recreation does not replay the tap.
+                setIntent(Intent(this, MainActivity::class.java))
+                if (!key.isNullOrEmpty()) {
+                    openEvent(key, intent.getStringExtra(NotificationBridge.EXTRA_EVENT_CAL).orEmpty(), if (email) "email" else null)
+                    return false
+                }
                 val nid = intent.getIntExtra(NotificationBridge.EXTRA_NID, -1)
                 val gen = intent.getIntExtra(NotificationBridge.EXTRA_PAGE_GENERATION, -1)
                 if (!coldStart && gen == pageGeneration && nid >= 0) {
@@ -234,6 +261,7 @@ class MainActivity : Activity() {
             bundleSource = bundle.source,
             authRelay = if (authRelay) "desktop" else null,
             notificationPermission = notifications.permissionState(),
+            bgReminders = bg.enabled,
         )
         val script = InjectScript.assemble(
             boot = boot,
@@ -307,6 +335,7 @@ class MainActivity : Activity() {
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             pageGeneration++
+            pageReady = false
             if (relayUrl != null) relayLoadStarted = true
             bridge.reset()
             permissionRequestIds.clear()
@@ -433,6 +462,9 @@ class MainActivity : Activity() {
                         "modules=${body.optJSONObject("modules")} checks=${body.opt("checks")}"
                 )
                 onBundleReady(body.optInt("bundleVersion", -1))
+                pageReady = true
+                pendingOpen?.let { bridge.send("notify.open", it) }
+                pendingOpen = null
             }
             // Diagnostics banner "Check" button.
             "update.check" -> updates.check(manual = true)
@@ -443,7 +475,9 @@ class MainActivity : Activity() {
                 body = body.optString("body"),
                 tag = body.optString("tag").ifEmpty { null },
                 pageGeneration = pageGeneration,
+                event = NotifyEvent.parse(body.optJSONObject("event")),
             )
+            "bg.schedule" -> bg.updateTimes(ScheduleMessage.times(body))
             "notify.close" -> notifications.close(body.optInt("nid", -1))
             "notify.requestPermission" -> {
                 msg.id?.let { permissionRequestIds += it }
@@ -477,6 +511,14 @@ class MainActivity : Activity() {
             // Keep boot config truthful for the next page load.
             installScript(authRelay = relayUrl != null)
         }
+    }
+
+    /** Opens a reminder's event in the page, now or once the page is ready. */
+    private fun openEvent(key: String, cal: String, action: String?) {
+        val msg = JSONObject().put("key", key).put("cal", cal)
+        if (action != null) msg.put("action", action)
+        if (pageReady && bridge.send("notify.open", msg)) return
+        pendingOpen = msg
     }
 
     // --- Back ------------------------------------------------------------------------------
@@ -541,7 +583,17 @@ class MainActivity : Activity() {
                 if (activeBundle?.source == BundleStore.SOURCE_CACHED) bundleStore.embedded().version else null
             },
             resetBundle = ::resetBundleToEmbedded,
+            bg = bg,
+            onBackgroundChanged = ::onBackgroundRemindersChanged,
         ).show()
+    }
+
+    /** The background-reminder switch or interval changed in settings. */
+    private fun onBackgroundRemindersChanged() {
+        installScript(authRelay = relayUrl != null)
+        if (!bg.enabled) return
+        if (notifications.permissionState() == "default") notifications.requestPermission(this, REQUEST_NOTIFICATIONS)
+        bridge.send("bg.request")
     }
 
     // --- Bundle updates and health (SPEC §8.4-8.5) -------------------------------------------

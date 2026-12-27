@@ -43,8 +43,11 @@ Settings: long-press the launcher icon and choose **Settings**.
 - The calendar fills the screen and scrolls; the left calendar list no longer pushes it off-screen.
 - A Day / 4 days / Week / Month switcher (Vimcal hides its own on narrow screens).
 - View settings you change on the phone stay on the phone; your desktop Vimcal keeps its own.
-- Vimcal's reminders show up as Android notifications; tapping one opens the event. "Send a
-  test notification" in the side menu checks that they get through.
+- Vimcal's reminders show up as Android notifications; tapping one opens the event, with
+  Join (opens Meet, Zoom…), Directions and Email guests (Vimcal's "running late" e-mail) buttons.
+  "Send a test notification" in the side menu checks that they get through.
+- Optional background reminders: Vimcalt wakes Vimcal briefly before each reminder, so they
+  arrive while the app is closed (Vimcalt settings → Background reminders).
 - Back closes the open panel or menu before leaving the app.
 - Swipe in from the middle of the left edge to open menus; the rest of the left edge is still
   Android's back gesture.
@@ -74,9 +77,13 @@ Taken in demo mode: every title, calendar, name and address is a placeholder.
 
 ## Known limits
 
-- **Reminders only fire while the app is open** (or for a short, unpredictable time after you
-  leave it). Android stops the page's timers once the app is in the background. Keep your
-  Google or Outlook calendar app's notifications on if you need reminders when Vimcalt is closed.
+- **Without background reminders, reminders only fire while the app is open** (or for a short,
+  unpredictable time after you leave it): Android stops the page's timers once the app is in the
+  background. Turn on Vimcalt settings → Background reminders, and allow it to run without battery
+  restrictions when asked. It then wakes Vimcal 45 seconds before each reminder and every 5 to
+  30 minutes (your choice) to pick up new events. Each wake shows a silent "Checking for
+  reminders" notification for about a minute. An event added elsewhere less than one interval
+  before its reminder can still be missed.
 - No widget, no background sync, no offline editing beyond what Vimcal's web app does itself.
 - Tablets and landscape are not supported (Vimcal switches to its desktop layout there).
 - Vimcalt depends on details of Vimcal's web app. When Vimcal changes them, some fixes may

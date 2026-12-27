@@ -5,7 +5,7 @@
   const SETTINGS = API + 'v2/settings';
   const LOGIN = 'https://calendar.vimcal.com/login';
   const DESKTOP_LOGIN = 'https://calendar.vimcal.com/desktop-login';
-  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'view-switcher', 'menu-extras', 'notifications', 'auth-relay', 'demo', 'diagnostics'];
+  const ALL_MODULES = ['bridge', 'route-guard', 'local-settings', 'layout', 'drawers', 'gestures', 'overscroll', 'single-day', 'search', 'view-switcher', 'menu-extras', 'notifications', 'reminders', 'auth-relay', 'demo', 'diagnostics'];
   const masterStore = (settings) => ({ state: { masterAccount: { email: 'user@example.com', settings } }, version: 0 });
   const patch = (settings, extra) =>
     fetch(SETTINGS, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ settings }, extra || {})) });
@@ -206,6 +206,84 @@
       T.eq(cbState, 'granted', 'legacy callback called');
       T.eq(Notification.permission, 'granted', 'permission updated');
       T.eq(H.postsOf('notify.requestPermission').length, 1, 'asked native once');
+    },
+  });
+
+  /* ---------------------------------------------------------------- reminders */
+
+  const MIN = 60000;
+  const minute = (t) => t - (t % MIN);
+  const calStore = (cals) => ({ state: { allCalendars: cals }, version: 0 });
+  /** A throwaway per-account database shaped like Vimcal's: events keyed by user_event_id. */
+  async function withEventsDb(rows, fn) {
+    const name = 'test-account@example.com';
+    await new Promise((resolve) => {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = r.onerror = r.onblocked = () => resolve();
+    });
+    const db = await new Promise((resolve, reject) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('events', { keyPath: 'user_event_id' });
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    await new Promise((resolve) => {
+      const tx = db.transaction('events', 'readwrite');
+      for (const ev of rows) tx.objectStore('events').put({ user_event_id: ev.user_event_id, calendarId: 'c', event: ev });
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+    try {
+      await fn();
+    } finally {
+      await new Promise((resolve) => {
+        const r = indexedDB.deleteDatabase(name);
+        r.onsuccess = r.onerror = r.onblocked = () => resolve();
+      });
+    }
+  }
+
+  H.add('reminders: reminder minutes from overrides, calendar defaults and all-day dates', {
+    async run(T, VAU) {
+      const R = VAU.api.reminders;
+      const start = new Date(2031, 4, 6, 9, 30);
+      const cals = { gcal: { calendar: { raw_json: { defaultReminders: [{ method: 'popup', minutes: 10 }, { method: 'email', minutes: 60 }] } } }, empty: { calendar: { raw_json: { defaultReminders: [] } } }, outlook: { calendar: { raw_json: {} } } };
+      const ev = (o) => Object.assign({ eventStart: start, status: 'confirmed', user_calendar_id: 'gcal' }, o);
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true } }), cals), [start.getTime() - 10 * MIN], 'calendar default popup only');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 5 }, { method: 'email', minutes: 30 }, { method: 'popup', minutes: 0 }] } }), cals), [start.getTime() - 5 * MIN, start.getTime()], 'popup overrides');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: false } }), cals), [], 'reminders turned off');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, user_calendar_id: 'empty' }), cals), [], 'calendar without defaults');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, user_calendar_id: 'outlook' }), cals), [start.getTime() - 15 * MIN], 'Outlook calendar: 15 minutes');
+      T.eq(R.reminderMinutes(ev({ reminders: { useDefault: true }, status: 'cancelled' }), cals), [], 'cancelled');
+      const allDay = ev({ allDay: true, event_start: { date: '2031-05-06' }, reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 600 }] } });
+      T.eq(R.reminderMinutes(allDay, cals), [new Date(2031, 4, 6).getTime() - 600 * MIN], 'all-day: from local midnight');
+    },
+  });
+
+  H.add('reminders: schedule sent to the shell, notifications carry their event, notify.open finds it', {
+    noNotification: true,
+    boot: { notificationPermission: 'granted' },
+    async run(T, VAU) {
+      localStorage.setItem('all-calendars-storage', JSON.stringify(calStore({ gcal: { calendar: { raw_json: { defaultReminders: [{ method: 'popup', minutes: 30 }] } } } })));
+      const now = Date.now();
+      const soon = new Date(minute(now) + 10 * MIN);
+      const later = new Date(minute(now) + 3 * 60 * MIN);
+      const rows = [
+        { user_event_id: 'ev-1', user_calendar_id: 'gcal', eventStart: soon, status: 'confirmed', summaryUpdatedWithVisibility: 'Example sync', reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] }, conferenceUrl: 'https://meet.example.com/abc', location: 'Example Building, Example City', attendees: ['a@example.com', 'b@example.com'] },
+        { user_event_id: 'ev-2', user_calendar_id: 'gcal', eventStart: later, status: 'confirmed', summaryUpdatedWithVisibility: 'Example review', reminders: { useDefault: true } },
+        { user_event_id: 'ev-3', user_calendar_id: 'gcal', eventStart: new Date(now - 5 * 60 * MIN), status: 'confirmed', summaryUpdatedWithVisibility: 'Past', reminders: { useDefault: true } },
+      ];
+      await withEventsDb(rows, async () => {
+        const times = await VAU.api.reminders.sendSchedule();
+        T.eq(times, [minute(now), minute(later.getTime()) - 30 * MIN], 'one minute per future reminder, sorted');
+        T.eq(H.postsOf('bg.schedule').pop().times, times, 'posted as bg.schedule');
+        new Notification('Example sync', { body: '10 minutes' });
+        const ev = H.postsOf('notify.show').pop().event;
+        T.eq([ev.key, ev.cal, ev.start, ev.conf, ev.loc, ev.guests], ['ev-1', 'gcal', soon.getTime(), 'https://meet.example.com/abc', 'Example Building, Example City', true], 'notify.show carries the event');
+        new Notification('Something else', { body: '' });
+        T.eq(H.postsOf('notify.show').pop().event.key, 'ev-1', 'the only reminder this minute when the title differs');
+        T.eq(await VAU.api.reminders.openEvent('missing', 'gcal'), 'not-found', 'unknown events are not opened');
+      });
     },
   });
 

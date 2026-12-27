@@ -52,4 +52,17 @@
     <string name="update_bundle_ready">Phone fixes v%1$d are installed. Reload now, or they are used from the next page load.</string>
     <string name="update_reload_now">Reload now</string>
     <string name="update_rolled_back">Phone fixes v%1$d did not start, so the built-in v%2$d is back in use.</string>
+    <string name="settings_bg">Background reminders: %1$s</string>
+    <string name="settings_bg_off">off</string>
+    <string name="settings_bg_every">on, checks every %1$d min</string>
+    <string name="settings_bg_title">Background reminders</string>
+    <string name="settings_bg_off_long">Off: reminders only while Vimcalt is open</string>
+    <string name="settings_bg_choice">On: check for new events every %1$d minutes</string>
+    <string name="settings_bg_battery_explain">Background reminders wake Vimcal briefly before each reminder and every few minutes to pick up new events. To do that on time while the phone is asleep, Vimcalt has to be allowed to run in the background without battery restrictions.</string>
+    <string name="settings_bg_allow">Allow</string>
+    <string name="bg_channel">Background checks</string>
+    <string name="bg_running">Checking for reminders</string>
+    <string name="notify_join">Join</string>
+    <string name="notify_directions">Directions</string>
+    <string name="notify_email_guests">Email guests</string>
 </resources>

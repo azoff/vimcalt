@@ -97,6 +97,8 @@ VAU.define('demo', function () {
     ['.calendar-list-container', 'calendar'],
     ['.side-menu-contacts-wrapper, #view-accounts-button', 'self'],
     ['#settings_modal-id img + span, #settings_modal-id .truncate', 'self'],
+    // "Email guests" / "Send reminder": the From line names the account owner.
+    ['.email-from-line, .send-reminder__from-line', 'self'],
     ['.expanded-event-main-pane > .flex.justify-end, .event-form-section-header, #vau-search-bar', 'keep'],
     // The full-page form's tabs (Event | Scheduling Assistant).
     ['#event-form-full-page > .flex.justify-between', 'keep'],

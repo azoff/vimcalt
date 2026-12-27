@@ -65,7 +65,14 @@ VAU.define('notifications', function () {
         return;
       }
       live.set(nid, this);
-      bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag });
+      let event = null;
+      try {
+        // 55-reminders: which event this is, for the tap and the notification's actions.
+        event = typeof VAU.notifyExtras === 'function' ? VAU.notifyExtras(this.title) : null;
+      } catch (e) {
+        event = null;
+      }
+      bridge.post('notify.show', { nid, title: this.title, body: this.body, tag: this.tag, event });
       setTimeout(() => fire(this, 'show'), 0);
     }
 

@@ -109,7 +109,10 @@ VAU.define('menu-extras', function () {
     ask
       .then((state) => {
         if (state !== 'granted') return say('Notifications are off: allow them for Vimcalt in Android settings');
-        const n = new N('Vimcalt test notification', { body: 'Reminders reach you like this while Vimcalt is open.', tag: 'vau-test' });
+        const body = VAU.boot.bgReminders
+          ? 'Reminders reach you like this, even while Vimcalt is closed.'
+          : 'Reminders reach you like this while Vimcalt is open. Turn on background reminders in Vimcalt settings for when it is closed.';
+        const n = new N('Vimcalt test notification', { body, tag: 'vau-test' });
         n.onerror = () => say('The notification could not be shown');
         say('Sent: check your notifications');
       })

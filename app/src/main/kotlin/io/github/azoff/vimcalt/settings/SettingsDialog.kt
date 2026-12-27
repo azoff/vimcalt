@@ -2,16 +2,22 @@ package io.github.azoff.vimcalt.settings
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.net.toUri
 import io.github.azoff.vimcalt.BuildConfig
 import io.github.azoff.vimcalt.R
 import io.github.azoff.vimcalt.auth.AuthController
 import io.github.azoff.vimcalt.auth.AuthMethod
+import io.github.azoff.vimcalt.bg.BackgroundReminders
+import io.github.azoff.vimcalt.bg.WakePlan
 import io.github.azoff.vimcalt.update.ActiveBundle
 
 /**
  * The one native settings dialog (SPEC §3.1): sign-in method (A/B) with the method-B
  * link-approval status, bundle info, check for updates, reset bundle to embedded (when a
- * downloaded one is active), clear site data, about.
+ * downloaded one is active), background reminders (off / check interval), clear site data, about.
  */
 class SettingsDialog(
     private val activity: Activity,
@@ -22,6 +28,9 @@ class SettingsDialog(
     /** Version of the embedded bundle; non-null only when a downloaded bundle is active. */
     private val resettableTo: () -> Int?,
     private val resetBundle: () -> Unit,
+    private val bg: BackgroundReminders,
+    /** Called after the background-reminder switch or interval changed. */
+    private val onBackgroundChanged: () -> Unit,
 ) {
     fun show() {
         val res = activity.resources
@@ -39,6 +48,7 @@ class SettingsDialog(
         val entries = buildList<Pair<String, () -> Unit>> {
             add(activity.getString(R.string.settings_sign_in_method, methodLabel) to ::chooseMethod)
             add(activity.getString(R.string.settings_link_capture, linkState) to { auth.openLinkCaptureSettings() })
+            add(backgroundLabel() to ::chooseBackground)
             add(bundleLabel to {})
             add(activity.getString(R.string.settings_check_updates) to checkForUpdates)
             if (resetTo != null) add(activity.getString(R.string.settings_reset_bundle, resetTo) to ::confirmReset)
@@ -50,6 +60,60 @@ class SettingsDialog(
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun backgroundLabel(): String = activity.getString(
+        R.string.settings_bg,
+        if (bg.enabled) activity.getString(R.string.settings_bg_every, bg.refreshMinutes) else activity.getString(R.string.settings_bg_off),
+    )
+
+    private fun chooseBackground() {
+        val labels = listOf(activity.getString(R.string.settings_bg_off_long)) +
+            WakePlan.REFRESH_CHOICES.map { activity.getString(R.string.settings_bg_choice, it) }
+        val current = if (bg.enabled) 1 + WakePlan.REFRESH_CHOICES.indexOf(bg.refreshMinutes) else 0
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.settings_bg_title)
+            .setSingleChoiceItems(labels.toTypedArray(), current) { d, which ->
+                d.dismiss()
+                if (which == 0) {
+                    bg.enabled = false
+                    onBackgroundChanged()
+                    return@setSingleChoiceItems
+                }
+                bg.refreshMinutes = WakePlan.REFRESH_CHOICES[which - 1]
+                bg.enabled = true
+                onBackgroundChanged()
+                if (!bg.isIgnoringBatteryOptimizations()) explainBattery()
+                else if (!bg.canScheduleExact()) openExactAlarmSettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Without this, Android delays the wakes and cuts the page off the network while the phone sleeps. */
+    private fun explainBattery() {
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.settings_bg_title)
+            .setMessage(R.string.settings_bg_battery_explain)
+            .setPositiveButton(R.string.settings_bg_allow) { _, _ ->
+                @Suppress("BatteryLife") // the user turned on background reminders, which need it
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${activity.packageName}".toUri())
+                try {
+                    activity.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
+    private fun openExactAlarmSettings() {
+        try {
+            activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${activity.packageName}".toUri()))
+        } catch (_: ActivityNotFoundException) {
+            // Not offered on this device: the wakes run as close to on time as Android allows.
+        }
     }
 
     private fun methodLabel(m: AuthMethod) = activity.getString(

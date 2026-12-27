@@ -956,6 +956,55 @@ Options considered:
 | Pre-scheduled alarms: while the page is open, a module reads upcoming events from the page's IndexedDB, computes the next 48 h of popup reminders, and hands `{fireAt, title, body}` to native `AlarmManager` exact alarms | Feasible and light at runtime, but re-implements Vimcal's reminder logic against a private schema, goes stale when events change while the app is closed, and stores event titles in app storage. Stretch milestone M7, opt-in. |
 | Rely on the phone's calendar provider | The same events exist in Google/Outlook calendars, whose own apps already deliver reminders. Recommended default advice. |
 
+### 7.2 Background reminders (opt-in, shell 1.2)
+
+A hybrid of the first two options above that leaves the decision to Vimcal's own code: the
+alarms only decide *when the page runs*, never what it shows.
+
+- **Switch.** Vimcalt settings → "Background reminders": Off (default) or On with a refresh
+  interval of 5 / 10 / 15 / 30 minutes (default 10). Turning it on asks for notifications and
+  for the battery-optimisation exemption (without it Android delays the wakes and cuts the page
+  off the network in Doze). Exact alarms come from `USE_EXACT_ALARM` (a calendar app's core job;
+  `SCHEDULE_EXACT_ALARM` on Android 12). Boot config gets `bgReminders: true`.
+- **Reminder times** (`55-reminders`). Vimcal's check (`checkForNotification`, run each minute
+  by its wake-up worker) fires a reminder only in its exact minute: event start (local midnight
+  for all-day events) minus a popup reminder's minutes, from the event's `reminders.overrides`
+  or, with `useDefault`, its calendar's `defaultReminders` (Outlook calendars: 15 minutes). The
+  module reads the same data (per-account IndexedDB `events`, localStorage
+  `all-calendars-storage`) and posts `bg.schedule {times}`: the reminder minutes of the next 26 h,
+  epoch ms only. It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
+  5 minutes while running, and on `bg.request`. Extra minutes cost a wake; it errs that way.
+- **Wakes** (`WakePlan`, `BackgroundReminders`). One chained exact alarm
+  (`setExactAndAllowWhileIdle`): the earlier of the next refresh (interval after the last run,
+  at the start of a minute) and 45 s before the next reminder minute. Re-armed on boot, app
+  update and exact-alarm permission change.
+- **A run** (`BackgroundPageService`). A short foreground service (type `shortService`, a silent
+  min-importance "Checking for reminders" notification) with a partial wake lock, until 60 s after
+  the start of the last reminder minute it covers (reminders within the window chain), at most
+  170 s. If MainActivity's page is alive the service only keeps the process unfrozen. Otherwise it
+  loads Vimcal in a headless WebView with the same bundle (`background: true`), handles
+  `notify.show`/`notify.close`/`bg.schedule`/`log`, lets nothing navigate off the app origin, and
+  is dropped as soon as the activity starts (one page at a time: Vimcal's tab-id check).
+
+### 7.3 Event-aware reminders
+
+- When the shim shows a notification, `VAU.notifyExtras(title)` (55-reminders) matches it to the
+  reminder minutes around now (by title, or the only candidate) and `notify.show` carries
+  `event: {key, cal, start, conf, loc, guests}` (`conf` https only; `loc` free text).
+- Native: id = hash of `key@start` (a second page replaces, never stacks); category `EVENT`,
+  `when` = event start; actions **Join** (`ACTION_VIEW` on `conf`, so Meet/Zoom open it),
+  **Directions** (Google Maps directions link for `loc`) and **Email guests** (when there are
+  other attendees). Event data lives only in the notification's intents.
+- Tap / Email guests → MainActivity → `notify.open {key, cal, action?}` once the page is
+  `ready`. The bundle finds the event in IndexedDB and calls Vimcal's
+  `onClickNotification(event, userCalendarId)` (React class component found from the root
+  fiber): it navigates to the day, opens the preview and selects the calendar if needed. With
+  `action: "email"` it then calls the layout's `showEmailModal(previewedEvent, true)`: Vimcal's
+  "Email guests" in its running-late form.
+- Read state is local: notification ids only, unread until tapped, acted on (Email guests) or
+  swiped away (delete intent → `NotificationReadReceiver`). The unread count is each
+  notification's number; the launcher dot follows the reminders in the shade.
+
 ---
 
 ## 8. Update protocol

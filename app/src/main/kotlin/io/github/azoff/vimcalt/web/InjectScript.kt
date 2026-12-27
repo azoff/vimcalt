@@ -12,6 +12,10 @@ data class BootConfig(
     val authRelay: String?,
     /** "default" | "granted" | "denied". */
     val notificationPermission: String,
+    /** Background reminders are switched on: the page sends its reminder times (SPEC §7.2). */
+    val bgReminders: Boolean = false,
+    /** This page runs headless for a background-reminder wake, with no activity on screen. */
+    val background: Boolean = false,
 ) {
     fun toJson(): String = JSONObject()
         .put("shellApi", shellApi)
@@ -20,6 +24,8 @@ data class BootConfig(
         .put("bundleSource", bundleSource)
         .put("authRelay", authRelay ?: JSONObject.NULL)
         .put("notificationPermission", notificationPermission)
+        .put("bgReminders", bgReminders)
+        .put("background", background)
         .toString()
 }
 
