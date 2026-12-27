@@ -36,6 +36,11 @@ class BackgroundReminders(context: Context) {
         get() = prefs.getString(KEY_TIMES, null).orEmpty()
             .split(',').mapNotNull { it.toLongOrNull() }
 
+    /** Whether the one-time "turn on background reminders?" offer was shown (accepted or not). */
+    var offered: Boolean
+        get() = prefs.getBoolean(KEY_OFFERED, false)
+        set(value) = prefs.edit { putBoolean(KEY_OFFERED, value) }
+
     var lastRefresh: Long
         get() = prefs.getLong(KEY_LAST_REFRESH, 0L)
         set(value) = prefs.edit { putLong(KEY_LAST_REFRESH, value) }
@@ -84,6 +89,7 @@ class BackgroundReminders(context: Context) {
         const val KEY_ENABLED = "enabled"
         const val KEY_TIMES = "times"
         const val KEY_LAST_REFRESH = "lastRefresh"
+        const val KEY_OFFERED = "offered"
         const val KEY_INTERVAL = "intervalMinutes"
     }
 }

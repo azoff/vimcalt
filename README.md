@@ -79,8 +79,9 @@ Taken in demo mode: every title, calendar, name and address is a placeholder.
 
 - **Without background reminders, reminders only fire while the app is open** (or for a short,
   unpredictable time after you leave it): Android stops the page's timers once the app is in the
-  background. Turn on Vimcalt settings → Background reminders, and allow it to run without battery
-  restrictions when asked. It then wakes Vimcal 45 seconds before each reminder and every 5 to
+  background. Vimcalt offers background reminders once when you first open it (or turn them on in
+  Vimcalt settings → Background reminders), and asks you to allow it to run without battery
+  restrictions. That setting is under App info → App battery usage, not under Permissions. It then wakes Vimcal 45 seconds before each reminder and every 5 to
   30 minutes (your choice) to pick up new events. Each wake shows a silent "Checking for
   reminders" notification for about a minute. An event added elsewhere less than one interval
   before its reminder can still be missed.

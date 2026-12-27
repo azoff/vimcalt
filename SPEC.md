@@ -573,7 +573,10 @@ innermost scroller under the finger that can still scroll in the pull direction 
 innermost); while the finger pulls past that scroller's top or bottom, the scroller is moved
 with the independent CSS `translate` property (does not clobber `transform`), one style write
 per frame (rAF with a timer fallback), and released with a CSS transition (L17, 320 ms). The
-scroller gets `overscroll-behavior-y: none` so no native effect doubles it. Pure math in
+scroller gets `overscroll-behavior-y: none` so no native effect doubles it. A scroller that
+paints its own background is a panel (the side menu, `.menu-bar`, is its own scroller): moving
+it would lift the whole drawer off the screen edge, so its in-flow children move instead and
+sticky or fixed children (the menu's pinned footer) stay put. Pure math in
 `VAU.rubber`: `offset(over, height)` = `(1 − 1/(over·0.55/d + 1))·d`, `d = min(height/2, 220)`;
 `ends()`; `advance()`. Passive listeners only. Not covered: a fling that runs into the end
 (no finger down, so no bounce).
@@ -965,21 +968,27 @@ alarms only decide *when the page runs*, never what it shows.
   interval of 5 / 10 / 15 / 30 minutes (default 10). Turning it on asks for notifications and
   for the battery-optimisation exemption (without it Android delays the wakes and cuts the page
   off the network in Doze). Exact alarms come from `USE_EXACT_ALARM` (a calendar app's core job;
-  `SCHEDULE_EXACT_ALARM` on Android 12). Boot config gets `bgReminders: true`.
+  `SCHEDULE_EXACT_ALARM` on Android 12). Boot config gets `bgReminders: true`. The first time
+  the calendar is open (shell 1.3+) a dialog offers the same switch once ("Turn on" / "Not
+  now"); either answer is final, settings keep the switch. Android lists none of this under App
+  info → Permissions: exact alarms are granted with the install and the exemption is App info →
+  App battery usage → Unrestricted.
 - **Reminder times** (`55-reminders`). Vimcal's check (`checkForNotification`, run each minute
   by its wake-up worker) fires a reminder only in its exact minute: event start (local midnight
   for all-day events) minus a popup reminder's minutes, from the event's `reminders.overrides`
   or, with `useDefault`, its calendar's `defaultReminders` (Outlook calendars: 15 minutes). The
   module reads the same data (per-account IndexedDB `events`, localStorage
   `all-calendars-storage`) and posts `bg.schedule {times}`: the reminder minutes of the next 26 h,
-  epoch ms only. It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
+  epoch ms only. While MainActivity's page sends it, the shell counts it as a refresh (so no
+  wake re-checks what the open page just read). It does so 20 s and 90 s after load (15 s / 40 s in a background page), every
   5 minutes while running, and on `bg.request`. Extra minutes cost a wake; it errs that way.
 - **Wakes** (`WakePlan`, `BackgroundReminders`). One chained exact alarm
   (`setExactAndAllowWhileIdle`): the earlier of the next refresh (interval after the last run,
   at the start of a minute) and 45 s before the next reminder minute. Re-armed on boot, app
   update and exact-alarm permission change.
 - **A run** (`BackgroundPageService`). A short foreground service (type `shortService`, a silent
-  min-importance "Checking for reminders" notification) with a partial wake lock, until 60 s after
+  min-importance "Checking for reminders" notification on a channel that never badges the
+  launcher icon) with a partial wake lock, until 60 s after
   the start of the last reminder minute it covers (reminders within the window chain), at most
   170 s. If MainActivity's page is alive the service only keeps the process unfrozen. Otherwise it
   loads Vimcal in a headless WebView with the same bundle (`background: true`), handles

@@ -89,8 +89,11 @@ class BackgroundPageService : Service() {
 
     private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
+        // A check is not news: no launcher dot for it (the first release's channel badged, so it is replaced).
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.bg_channel), NotificationManager.IMPORTANCE_MIN)
+                .apply { setShowBadge(false) }
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -204,7 +207,8 @@ class BackgroundPageService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "background"
+        const val CHANNEL_ID = "background_checks"
+        private const val OLD_CHANNEL_ID = "background"
         private const val FOREGROUND_ID = 7301
     }
 }

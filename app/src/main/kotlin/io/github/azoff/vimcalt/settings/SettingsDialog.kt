@@ -80,14 +80,33 @@ class SettingsDialog(
                     onBackgroundChanged()
                     return@setSingleChoiceItems
                 }
-                bg.refreshMinutes = WakePlan.REFRESH_CHOICES[which - 1]
-                bg.enabled = true
-                onBackgroundChanged()
-                if (!bg.isIgnoringBatteryOptimizations()) explainBattery()
-                else if (!bg.canScheduleExact()) openExactAlarmSettings()
+                enableBackground(WakePlan.REFRESH_CHOICES[which - 1])
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * Asked once, the first time Vimcal is open after install or update: turn on background
+     * reminders? "Not now" is final; settings keep the switch either way.
+     */
+    fun offerBackground() {
+        if (bg.enabled || bg.offered) return
+        bg.offered = true
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.settings_bg_offer_title)
+            .setMessage(R.string.settings_bg_offer)
+            .setPositiveButton(R.string.settings_bg_offer_yes) { _, _ -> enableBackground(bg.refreshMinutes) }
+            .setNegativeButton(R.string.settings_bg_offer_no, null)
+            .show()
+    }
+
+    private fun enableBackground(minutes: Int) {
+        bg.refreshMinutes = minutes
+        bg.enabled = true
+        onBackgroundChanged()
+        if (!bg.isIgnoringBatteryOptimizations()) explainBattery()
+        else if (!bg.canScheduleExact()) openExactAlarmSettings()
     }
 
     /** Without this, Android delays the wakes and cuts the page off the network while the phone sleeps. */

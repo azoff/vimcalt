@@ -465,6 +465,8 @@ class MainActivity : Activity() {
                 pageReady = true
                 pendingOpen?.let { bridge.send("notify.open", it) }
                 pendingOpen = null
+                // Signed in and on the calendar: the moment to offer background reminders, once.
+                if (webView?.url?.startsWith(HOME_URL) == true && !isFinishing) settingsDialog().offerBackground()
             }
             // Diagnostics banner "Check" button.
             "update.check" -> updates.check(manual = true)
@@ -477,7 +479,11 @@ class MainActivity : Activity() {
                 pageGeneration = pageGeneration,
                 event = NotifyEvent.parse(body.optJSONObject("event")),
             )
-            "bg.schedule" -> bg.updateTimes(ScheduleMessage.times(body))
+            "bg.schedule" -> {
+                // The open page just scanned: that counts as a refresh, so no wake is spent re-checking.
+                bg.lastRefresh = System.currentTimeMillis()
+                bg.updateTimes(ScheduleMessage.times(body))
+            }
             "notify.close" -> notifications.close(body.optInt("nid", -1))
             "notify.requestPermission" -> {
                 msg.id?.let { permissionRequestIds += it }
@@ -572,7 +578,9 @@ class MainActivity : Activity() {
 
     // --- Settings --------------------------------------------------------------------------
 
-    private fun showSettings() {
+    private fun showSettings() = settingsDialog().show()
+
+    private fun settingsDialog() =
         SettingsDialog(
             activity = this,
             auth = auth,
@@ -585,8 +593,7 @@ class MainActivity : Activity() {
             resetBundle = ::resetBundleToEmbedded,
             bg = bg,
             onBackgroundChanged = ::onBackgroundRemindersChanged,
-        ).show()
-    }
+        )
 
     /** The background-reminder switch or interval changed in settings. */
     private fun onBackgroundRemindersChanged() {

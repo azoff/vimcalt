@@ -544,6 +544,38 @@
     },
   });
 
+  H.add('overscroll: a scroller that paints a background (a panel) keeps its frame; its contents move, sticky children stay', {
+    async run(T, VAU) {
+      H.buildHome();
+      const sc = document.querySelector('.rbc-time-content');
+      sc.style.overflowY = 'auto';
+      sc.style.backgroundColor = 'rgb(39, 40, 51)';
+      const tall = document.createElement('div');
+      tall.style.height = '2000px';
+      const foot = document.createElement('div');
+      foot.style.cssText = 'position: sticky; bottom: 0; height: 40px';
+      sc.append(tall, foot);
+      const pt = (x, y) => ({ identifier: 1, target: tall, clientX: x, clientY: y });
+      const fire = (type, x, y, t, ended) => {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'touches', { value: ended ? [] : [pt(x, y)] });
+        Object.defineProperty(ev, 'changedTouches', { value: [pt(x, y)] });
+        Object.defineProperty(ev, 'timeStamp', { value: t });
+        tall.dispatchEvent(ev);
+      };
+      fire('touchstart', 200, 300, 0);
+      for (let i = 1; i <= 6; i++) fire('touchmove', 200, 300 + i * 20, i * 16);
+      await T.sleep(80);
+      T.eq(sc.style.translate, '', 'the panel itself stays put');
+      const moved = parseFloat((tall.style.translate || '0 0').split(' ')[1]);
+      T.ok(moved > 0 && moved < 120, 'its content follows the pull');
+      T.eq(foot.style.translate, '', 'a sticky child stays pinned');
+      fire('touchend', 200, 420, 120, true);
+      T.eq(tall.style.translate, '', 'released: content back to rest');
+      T.ok(tall.classList.contains('vau-os-settle'), 'with the spring transition');
+    },
+  });
+
   H.add('demo: text replacement is deterministic and hides what it does not know', {
     async run(T, VAU) {
       const D = VAU.demoText;

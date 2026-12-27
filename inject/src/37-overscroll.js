@@ -6,6 +6,9 @@
  * scroller a rubber band: while a finger pulls it past its top or bottom the scroller is moved
  * with the independent CSS `translate` property (compositor only, does not disturb any
  * `transform` Vimcal sets), with resistance, and it springs back on release (CSS transition, L17).
+ * A scroller that paints its own background is a panel (the side menu is its own scroller): moving
+ * it would lift the whole panel off the screen, so its contents move inside it instead, minus any
+ * sticky or fixed children (e.g. the side menu's pinned footer), which stay put.
  *
  * All listeners are passive and nothing is cancelled. A touch takes part only once it has locked
  * vertical by the same rule 36-gestures uses for horizontal, so sideways swipes and long-press
@@ -59,6 +62,7 @@ VAU.define('overscroll', function () {
   const stats = { pulls: 0 };
   let chain = null; // scrollers under the finger, innermost first
   let el = null; // the one being pulled
+  let moved = []; // what the band translates: el, or el's children when el is a panel
   let x0 = 0;
   let y0 = 0;
   let t0 = 0;
@@ -90,9 +94,21 @@ VAU.define('overscroll', function () {
     return chain[0] || null;
   }
 
+  /** Elements a pull of `e` translates: the scroller itself, or its in-flow children if it is a panel. */
+  function targets(e) {
+    const cs = getComputedStyle(e);
+    const bg = cs.backgroundColor;
+    const painted = cs.backgroundImage !== 'none' || !(bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg));
+    if (!painted || e.children.length > 40) return [e];
+    const kids = [...e.children].filter((k) => !/^(sticky|fixed)$/.test(getComputedStyle(k).position));
+    return kids.length ? kids : [e];
+  }
+
   function paint() {
     frame = 0;
-    if (el) el.style.translate = over ? '0 ' + R.offset(over, el.clientHeight, cfg).toFixed(1) + 'px' : '';
+    if (!el) return;
+    const v = over ? '0 ' + R.offset(over, el.clientHeight, cfg).toFixed(1) + 'px' : '';
+    for (const t of moved) t.style.translate = v;
   }
 
   function schedule() {
@@ -108,16 +124,20 @@ VAU.define('overscroll', function () {
 
   function release() {
     const e = el;
+    const ts = moved;
     const pulled = over !== 0;
     chain = null;
     el = null;
+    moved = [];
     over = 0;
     locked = null;
     frame = 0;
     if (!e || !pulled) return;
-    e.classList.add(SETTLE_CLASS);
-    e.style.translate = '';
-    setTimeout(() => e.classList.remove(SETTLE_CLASS), SETTLE_MS);
+    for (const t of ts) {
+      t.classList.add(SETTLE_CLASS);
+      t.style.translate = '';
+    }
+    setTimeout(() => ts.forEach((t) => t.classList.remove(SETTLE_CLASS)), SETTLE_MS);
   }
 
   function onStart(e) {
@@ -142,6 +162,7 @@ VAU.define('overscroll', function () {
       if (locked !== 'v') return release(); // sideways swipe or long-press: not ours
       lastY = p.clientY;
       el = pick(p.clientY - y0);
+      moved = el ? targets(el) : [];
       // Our band replaces the browser's own effect and stops the pull from chaining outwards.
       if (el && el.style.overscrollBehaviorY !== 'none') el.style.overscrollBehaviorY = 'none';
       return;
@@ -154,7 +175,7 @@ VAU.define('overscroll', function () {
     if (next === over) return;
     if (!over) {
       stats.pulls++;
-      el.classList.remove(SETTLE_CLASS);
+      for (const t of moved) t.classList.remove(SETTLE_CLASS);
     }
     over = next;
     schedule();
