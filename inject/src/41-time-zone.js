@@ -80,5 +80,22 @@ VAU.define('time-zone', function () {
   });
   setInterval(refresh, 30000); // DST changes, or the zone changed in Vimcal's settings
 
+  /* Time Travel's banner ("Your calendar is currently displayed in EST. Press ESC to return to
+     PST."): ESC is a keyboard hint and the link is 14 px tall, so a tap anywhere on the banner
+     follows the link. */
+  document.addEventListener(
+    'click',
+    (e) => {
+      const bar = e.target instanceof Element && e.target.closest('#layout.app-wrapper-mobile .top-bar');
+      if (!bar || e.target.closest('.text-link-top-bar')) return;
+      const link = bar.querySelector('.text-link-top-bar');
+      if (!link || !/displayed in/i.test(bar.textContent)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      link.click();
+    },
+    true
+  );
+
   return { currentZone, abbreviation, openTimeTravel, refresh };
 });

@@ -624,7 +624,10 @@ abbreviation, which opens Time Travel. `41-time-zone` puts a button there with t
 (`Intl` short name) of the gutter component's own `currentTimeZone` prop (found through the React
 fiber; the phone's zone as fallback), re-read every 30 s. A tap sends Vimcal's Time Travel
 shortcut `Z` (keydown/keypress/keyup on `document.body`, `which` forced for Mousetrap), which
-opens the same "Time Travel" zone picker as on desktop.
+opens the same "Time Travel" zone picker as on desktop. While Time Travel is on, Vimcal's banner
+(`.calendar-home-view-wrapper > .top-bar`, "…displayed in EST. Press ESC to return to PST") takes
+the status bar's inset (the toolbar below stops padding for it), is at least 44 px tall, and a tap
+anywhere on it clicks its `.text-link-top-bar` (ESC is only a keyboard hint).
 
 ### 5.4e0 `commit-on-leave` — pending changes survive closing the app [fragile]
 

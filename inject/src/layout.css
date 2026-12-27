@@ -355,3 +355,12 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
 #layout.app-wrapper-mobile [class*="_undo-toast_"] { bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
 /* Vimcal's "Starts in…" pop-up floats above everything; not over the open side menu. */
 #layout.app-wrapper-mobile:has(.menu-bar.menu-bar-on) #HOVER_UPCOMING_EVENT_ID { display: none !important; }
+/* Vimcal's banner strip (Time Travel "displayed in EST…"): it takes the status bar's inset, its
+   colour filling the bar, and the toolbar below stops padding for it; at least 44 px to tap. */
+#layout.app-wrapper-mobile .calendar-home-view-wrapper > .top-bar {
+  box-sizing: border-box; height: auto !important; min-height: calc(44px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top); display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+#layout.app-wrapper-mobile .calendar-home-view-wrapper:has(> .top-bar) .weekly-tool-bar {
+  padding-top: 0 !important; min-height: 46px;
+}
