@@ -972,6 +972,34 @@
     },
   });
 
+  H.add('layout: under a banner the side menu ends with its container', {
+    async run(T) {
+      H.buildHome({ sideMenuOpen: true });
+      const root = document.documentElement;
+      const before = root.style.getPropertyValue('--vau-inset-top');
+      const wrap = document.createElement('div');
+      wrap.className = 'calendar-home-view-wrapper';
+      wrap.innerHTML = '<div class="top-bar">banner</div><div style="position:relative;height:300px"><div class="menu-bar"></div></div>';
+      document.querySelector('#layout').appendChild(wrap);
+      const css = document.createElement('style');
+      css.textContent = '.app-wrapper-mobile .menu-bar{height:100dvh}'; // Vimcal's own rule
+      document.head.insertBefore(css, document.head.firstChild);
+      try {
+        root.style.setProperty('--vau-inset-top', '52px');
+        const menu = wrap.querySelector('.menu-bar');
+        T.eq(Math.round(menu.getBoundingClientRect().height), 300, 'fits its container, not 100dvh');
+        T.eq(getComputedStyle(menu).paddingTop, '0px', 'the banner has the status bar inset already');
+        wrap.querySelector('.top-bar').remove();
+        T.eq(getComputedStyle(menu).paddingTop, '52px', 'without a banner the menu takes it');
+      } finally {
+        if (before) root.style.setProperty('--vau-inset-top', before);
+        else root.style.removeProperty('--vau-inset-top');
+        css.remove();
+        wrap.remove();
+      }
+    },
+  });
+
   H.add('layout: CSS fixes the synthetic home view', {
     async run(T) {
       H.buildHome();

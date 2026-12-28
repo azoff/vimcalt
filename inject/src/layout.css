@@ -331,7 +331,8 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
   padding-top: max(0px, calc(env(safe-area-inset-top) - 4px));
 }
 #layout.app-wrapper-mobile .menu-bar {
-  box-sizing: border-box; padding-top: env(safe-area-inset-top);
+  /* Vimcal's 100dvh ignores a banner above it and runs that much off the bottom; its container fits. */
+  box-sizing: border-box; height: 100%; padding-top: env(safe-area-inset-top);
 }
 /* The menu's sticky logo footer takes the navigation bar's strip: full bleed behind the bar, the
    logo in its lower left (under the bar's buttons), so the list itself ends right above the bar
@@ -364,3 +365,5 @@ body:has(#layout.app-wrapper-mobile) .ReactModal__Content[data-vau-modal="card"]
 #layout.app-wrapper-mobile .calendar-home-view-wrapper:has(> .top-bar) .weekly-tool-bar {
   padding-top: 0 !important; min-height: 46px;
 }
+/* The panels under the banner start below the status bar already: no second top inset. */
+#layout.app-wrapper-mobile .calendar-home-view-wrapper:has(> .top-bar) :is(.menu-bar, #event-panel-wrapper) { --vau-inset-top: 0px; }

@@ -627,7 +627,9 @@ shortcut `Z` (keydown/keypress/keyup on `document.body`, `which` forced for Mous
 opens the same "Time Travel" zone picker as on desktop. While Time Travel is on, Vimcal's banner
 (`.calendar-home-view-wrapper > .top-bar`, "…displayed in EST. Press ESC to return to PST") takes
 the status bar's inset (the toolbar below stops padding for it), is at least 44 px tall, and a tap
-anywhere on it clicks its `.text-link-top-bar` (ESC is only a keyboard hint).
+anywhere on it clicks its `.text-link-top-bar` (ESC is only a keyboard hint). The full-height panels
+under it (side menu, event panel) drop their own top inset and are as tall as their
+container: Vimcal gives the menu 100dvh, which would run a banner's height off the bottom.
 
 ### 5.4e0 `commit-on-leave` — pending changes survive closing the app [fragile]
 
